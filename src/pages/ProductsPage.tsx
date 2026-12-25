@@ -16,7 +16,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   initialCollection,
   initialSearch,
 }) => {
-  const { products, logEvent } = useStore();
+  const { products, logEvent, cms, isAdmin, navigate } = useStore();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'All');
@@ -289,7 +289,40 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
         {/* Product Grid */}
         <div className="lg:col-span-9">
-          {filtered.length === 0 ? (
+          {products.length === 0 ? (
+            <div className="py-20 text-center border border-[#E5DFD3] bg-white p-8">
+              <p className="font-display text-3xl text-[#171513] mb-2">Collection Arriving Soon</p>
+              <p className="text-sm text-[#645D54] max-w-md mx-auto mb-7 leading-relaxed">
+                New handcrafted jewellery and customised wedding thalis will be published here shortly. Contact us or message us on Instagram for custom orders.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate({ name: 'contact' })}
+                  className="px-6 py-2.5 bg-[#6E1D27] text-white text-sm font-medium hover:bg-[#58161E] cursor-pointer"
+                >
+                  Contact Studio
+                </button>
+                <a
+                  href={cms.instagramDmUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-2.5 border border-[#171513] text-[#171513] text-sm font-medium hover:bg-[#171513] hover:text-white transition-colors"
+                >
+                  DM {cms.instagramHandle}
+                </a>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => navigate({ name: 'admin' })}
+                    className="px-6 py-2.5 border border-[#6E1D27] text-[#6E1D27] text-sm font-medium hover:bg-[#6E1D27] hover:text-white cursor-pointer"
+                  >
+                    Add Products in Admin
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="py-20 text-center border border-[#E5DFD3] bg-white p-8">
               <p className="font-display text-2xl text-[#171513] mb-2">No matching pieces</p>
               <p className="text-sm text-[#645D54] mb-6">

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { INITIAL_CMS_SETTINGS, SEED_PRODUCTS, SEED_PROMOTIONS } from '../data/seedCatalog';
+import { INITIAL_CMS_SETTINGS } from '../data/seedCatalog';
 import { auth, db, googleProvider } from '../firebase/config';
 import {
   ensureAdminRecord,
@@ -87,6 +87,7 @@ interface StoreContextValue {
   toast: string | null;
   showToast: (msg: string) => void;
   logEvent: (event: Parameters<typeof trackEvent>[0]) => void;
+  clearLocalStoreState: () => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -103,13 +104,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isAdmin, setIsAdmin] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>(
-    SEED_PRODUCTS.map((p) => ({ ...p })),
-  );
+  const [products, setProducts] = useState<Product[]>([]);
   const [productsFromDb, setProductsFromDb] = useState(false);
-  const [promotions, setPromotions] = useState<Promotion[]>(
-    SEED_PROMOTIONS.map((p) => ({ ...p })),
-  );
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [cms, setCms] = useState<CmsSettings>(INITIAL_CMS_SETTINGS);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -199,21 +196,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Load public catalog, promos & CMS once on boot
   const refreshProducts = useCallback(async () => {
     const dbProducts = await fetchActiveProducts();
-    if (dbProducts.length > 0) {
-      setProducts(dbProducts);
-      setProductsFromDb(true);
-    } else {
-      setProducts(SEED_PRODUCTS.map((p) => ({ ...p })));
-      setProductsFromDb(false);
-    }
+    setProducts(dbProducts);
+    setProductsFromDb(dbProducts.length > 0);
   }, []);
 
   const refreshCms = useCallback(async () => {
     const [nextCms, nextPromos] = await Promise.all([fetchCmsSettings(), fetchActivePromotions()]);
     setCms(nextCms);
-    if (nextPromos.length > 0) {
-      setPromotions(nextPromos);
-    }
+    setPromotions(nextPromos);
     // Sync SEO meta dynamically
     if (nextCms.seoTitle) document.title = nextCms.seoTitle;
     const descMeta = document.querySelector('meta[name="description"]');
@@ -375,6 +365,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPromoError('');
   }, []);
 
+  const clearLocalStoreState = useCallback(() => {
+    setCart([]);
+    setAppliedPromo(null);
+    setPromoError('');
+    setLocalWishlist([]);
+    setLastOrder(null);
+    setProducts([]);
+    setProductsFromDb(false);
+    setPromotions([]);
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+      localStorage.removeItem(WISHLIST_STORAGE_KEY);
+      localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const cartCount = useMemo(() => cart.reduce((sum, i) => sum + i.quantity, 0), [cart]);
   const cartSubtotal = useMemo(() => cart.reduce((sum, i) => sum + i.price * i.quantity, 0), [cart]);
 
@@ -489,6 +497,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast,
     showToast,
     logEvent,
+    clearLocalStoreState,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

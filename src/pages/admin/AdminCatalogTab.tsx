@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import Papa from 'papaparse';
 import { ArrowDown, ArrowUp, Download, ImagePlus, Link2, Plus, Star, Trash2, Upload, X } from 'lucide-react';
-import { CATEGORIES, SEED_PRODUCTS, STORE_IMAGES } from '../../data/seedCatalog';
+import { CATEGORIES, STORE_IMAGES } from '../../data/seedCatalog';
 import { removeProduct, upsertProduct } from '../../firebase/storeService';
 import type { Product, ProductStatus, ProductVariant } from '../../types/store';
 import { downloadCsv, formatINR, slugify } from '../../utils/format';
@@ -372,35 +372,6 @@ export const AdminCatalogTab: React.FC<Props> = ({ products, reloadAll, showToas
         </div>
       </div>
 
-      {!products.some((p) => p.id === 'prod-temple-ruby-beaded-set') && (
-        <div className="p-4 bg-[#F2EFE9] border border-[#E5DFD3] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3">
-            <img
-              src={resolveAssetUrl(STORE_IMAGES.templeBeadedSet)}
-              alt="Uploaded Emerald & Ruby Temple Beaded Necklace Set"
-              className="w-11 h-11 object-cover border border-[#E5DFD3]"
-            />
-            <div>
-              <p className="font-semibold text-[#171513]">New uploaded photo ready to publish</p>
-              <p className="text-[#645D54]">Emerald &amp; Ruby Temple Beaded Necklace Set (TT-JWL-007)</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const item = SEED_PRODUCTS.find((p) => p.id === 'prod-temple-ruby-beaded-set');
-              if (!item) return;
-              await upsertProduct(item, item.id);
-              await reloadAll();
-              showToast('Uploaded necklace set published to live catalog.');
-            }}
-            className="px-4 py-2 bg-[#171513] text-white font-medium hover:bg-[#6E1D27] cursor-pointer"
-          >
-            Publish to Live Catalog
-          </button>
-        </div>
-      )}
-
       {csvErrors.length > 0 && (
         <div className="p-4 bg-white border border-[#6E1D27] text-xs text-[#6E1D27] space-y-1">
           <p className="font-semibold">CSV Row Validation Errors:</p>
@@ -481,7 +452,7 @@ export const AdminCatalogTab: React.FC<Props> = ({ products, reloadAll, showToas
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={7} className="py-10 text-center text-[#645D54]">
-                  No products found. Click "Add Product" or publish the starter catalog above.
+                  No products yet. Click &ldquo;Add Product&rdquo; to publish your first listing.
                 </td>
               </tr>
             )}

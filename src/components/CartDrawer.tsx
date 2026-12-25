@@ -177,7 +177,7 @@ export const CartDrawer: React.FC = () => {
                     type="text"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder="Promo code (e.g. WELCOME10)"
+                    placeholder="Enter promo code"
                     className="flex-1 px-3 py-2 text-xs border border-[#E5DFD3] bg-[#FAF9F6] text-[#171513] focus:outline-none focus:border-[#6E1D27]"
                   />
                   <button

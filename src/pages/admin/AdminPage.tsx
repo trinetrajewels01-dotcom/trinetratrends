@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
-  checkSeedStatus,
+  clearAllStoreDataAdmin,
   fetchAllEnquiriesAdmin,
   fetchAllOrdersAdmin,
   fetchAllProductsAdmin,
@@ -23,7 +23,6 @@ import {
   fetchProductReviews,
   fetchPurchaseOrdersAdmin,
   fetchVendorsAdmin,
-  seedInitialCatalogAdmin,
 } from '../../firebase/storeService';
 import type {
   AnalyticsEvent,
@@ -62,11 +61,11 @@ type TabKey =
   | 'vendors';
 
 export const AdminPage: React.FC = () => {
-  const { user, isAdmin, setAuthModalOpen, navigate, cms, refreshCms, refreshProducts, showToast } = useStore();
+  const { user, isAdmin, setAuthModalOpen, navigate, cms, refreshCms, refreshProducts, showToast, clearLocalStoreState } = useStore();
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [loading, setLoading] = useState(true);
-  const [seeded, setSeeded] = useState(true);
-  const [seeding, setSeeding] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -83,7 +82,6 @@ export const AdminPage: React.FC = () => {
     setLoading(true);
     try {
       const [
-        seedDone,
         allProds,
         allOrds,
         allRevs,
@@ -94,7 +92,6 @@ export const AdminPage: React.FC = () => {
         allPos,
         allVendors,
       ] = await Promise.all([
-        checkSeedStatus(),
         fetchAllProductsAdmin(),
         fetchAllOrdersAdmin(),
         fetchProductReviews(),
@@ -105,7 +102,6 @@ export const AdminPage: React.FC = () => {
         fetchPurchaseOrdersAdmin(),
         fetchVendorsAdmin(),
       ]);
-      setSeeded(seedDone);
       setProducts(allProds);
       setOrders(allOrds);
       setReviews(allRevs);
@@ -127,13 +123,15 @@ export const AdminPage: React.FC = () => {
     void reloadAll();
   }, [reloadAll]);
 
-  const handleSeed = async () => {
-    setSeeding(true);
+  const handleClearDatabase = async () => {
+    setClearing(true);
     try {
-      await seedInitialCatalogAdmin();
+      const deleted = await clearAllStoreDataAdmin();
+      clearLocalStoreState();
       await reloadAll();
       await refreshCms();
-      showToast('Starter catalog, promotions, and CMS settings published to database.');
+      setConfirmClear(false);
+      showToast(`Database cleared (${deleted} record${deleted === 1 ? '' : 's'} removed). Ready for launch.`);
     } catch (err) {
       let detail = 'Please verify admin permissions.';
       if (err instanceof Error) {
@@ -144,9 +142,9 @@ export const AdminPage: React.FC = () => {
           detail = err.message;
         }
       }
-      showToast(`Seeding failed. ${detail}`);
+      showToast(`Clear failed. ${detail}`);
     } finally {
-      setSeeding(false);
+      setClearing(false);
     }
   };
 
@@ -237,15 +235,34 @@ export const AdminPage: React.FC = () => {
               {navItems.find((n) => n.id === tab)?.label}
             </h1>
           </div>
-          {!seeded && (
+          {!confirmClear ? (
             <button
               type="button"
-              disabled={seeding}
-              onClick={() => void handleSeed()}
-              className="px-4 py-2 text-xs font-medium bg-[#171513] text-white hover:bg-[#6E1D27] cursor-pointer"
+              onClick={() => setConfirmClear(true)}
+              className="px-4 py-2 text-xs font-medium border border-[#6E1D27] text-[#6E1D27] hover:bg-[#6E1D27] hover:text-white transition-colors cursor-pointer"
             >
-              {seeding ? 'Publishing...' : 'Publish Starter Catalog to DB'}
+              Clear All Database Records
             </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 bg-white border border-[#6E1D27] px-3 py-2 text-xs">
+              <span className="text-[#171513] font-medium">Delete all products, orders, reviews &amp; promos?</span>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => void handleClearDatabase()}
+                className="px-3 py-1 bg-[#6E1D27] text-white font-medium hover:bg-[#58161E] cursor-pointer"
+              >
+                {clearing ? 'Clearing...' : 'Confirm Clear'}
+              </button>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => setConfirmClear(false)}
+                className="px-3 py-1 border border-[#E5DFD3] text-[#645D54] hover:text-[#171513] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           )}
         </div>
 

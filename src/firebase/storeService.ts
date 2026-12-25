@@ -12,11 +12,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import {
-  INITIAL_CMS_SETTINGS,
-  SEED_PRODUCTS,
-  SEED_PROMOTIONS,
-} from '../data/seedCatalog';
+import { INITIAL_CMS_SETTINGS } from '../data/seedCatalog';
 import type {
   AnalyticsEvent,
   CmsSettings,
@@ -84,7 +80,7 @@ export async function fetchActiveProducts(): Promise<Product[]> {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }));
   } catch (err) {
-    console.warn('Could not fetch active products from Firestore, using starter showcase.', err);
+    console.warn('Could not fetch active products from Firestore.', err);
     return [];
   }
 }
@@ -161,67 +157,43 @@ export async function removeProduct(productId: string): Promise<void> {
   }
 }
 
-// ---------- One-Time Seeding ----------
-export async function checkSeedStatus(): Promise<boolean> {
-  try {
-    const snap = await getDoc(doc(db, 'seedMeta', 'initialCatalog'));
-    return snap.exists() && snap.data()?.seeded === true;
-  } catch {
-    return false;
-  }
-}
+// ---------- Clear Database (Admin Only) ----------
+const CLEARABLE_COLLECTIONS = [
+  'products',
+  'reviews',
+  'orders',
+  'promotions',
+  'enquiries',
+  'analyticsEvents',
+  'purchaseOrders',
+  'vendors',
+  'seedMeta',
+] as const;
 
-export async function seedInitialCatalogAdmin(): Promise<void> {
-  let currentPath = 'seedMeta/initialCatalog';
+export async function clearAllStoreDataAdmin(): Promise<number> {
+  let deletedCount = 0;
+  let currentPath = 'products';
   try {
-    const already = await checkSeedStatus();
-    if (already) return;
-
-    for (const p of SEED_PRODUCTS) {
-      const { id, ...rest } = p;
-      currentPath = `products/${id}`;
-      const ref = doc(db, 'products', id);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(ref, {
-          ...stripUndefined(rest as unknown as Record<string, unknown>),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+    for (const colName of CLEARABLE_COLLECTIONS) {
+      currentPath = colName;
+      let hasMore = true;
+      while (hasMore) {
+        const snap = await getDocs(query(collection(db, colName), limit(100)));
+        if (snap.empty) {
+          hasMore = false;
+          break;
+        }
+        for (const docSnap of snap.docs) {
+          currentPath = `${colName}/${docSnap.id}`;
+          await deleteDoc(doc(db, colName, docSnap.id));
+          deletedCount += 1;
+        }
+        hasMore = snap.size === 100;
       }
     }
-
-    for (const promo of SEED_PROMOTIONS) {
-      const { id, ...rest } = promo;
-      currentPath = `promotions/${id}`;
-      const ref = doc(db, 'promotions', id);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(ref, {
-          ...stripUndefined(rest as unknown as Record<string, unknown>),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-
-    currentPath = 'cmsSettings/storefront';
-    const cmsRef = doc(db, 'cmsSettings', 'storefront');
-    const cmsSnap = await getDoc(cmsRef);
-    if (!cmsSnap.exists()) {
-      await setDoc(cmsRef, {
-        ...INITIAL_CMS_SETTINGS,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    currentPath = 'seedMeta/initialCatalog';
-    await setDoc(doc(db, 'seedMeta', 'initialCatalog'), {
-      seeded: true,
-      seededAt: serverTimestamp(),
-    });
+    return deletedCount;
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, currentPath);
+    handleFirestoreError(err, OperationType.DELETE, currentPath);
   }
 }
 

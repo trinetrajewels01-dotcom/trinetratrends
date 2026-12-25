@@ -148,11 +148,40 @@ export const HomePage: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-          {featuredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {featuredProducts.length === 0 ? (
+          <div className="border border-[#E5DFD3] bg-white px-6 py-16 sm:py-20 text-center">
+            <p className="font-display text-3xl text-[#171513] mb-3">
+              New Collection Launching Soon
+            </p>
+            <p className="text-sm text-[#645D54] max-w-md mx-auto mb-8 leading-relaxed">
+              Our handcrafted bridal jewellery, wedding pooja thalis, and choodi gift packs are being curated. Reach out directly for bespoke orders.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate({ name: 'contact' })}
+                className="px-6 py-3 bg-[#6E1D27] text-[#FAF9F6] text-sm font-medium hover:bg-[#58161E] transition-colors cursor-pointer"
+              >
+                Enquire Now
+              </button>
+              <a
+                href={cms.instagramDmUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-6 py-3 border border-[#171513] text-[#171513] text-sm font-medium hover:bg-[#171513] hover:text-[#FAF9F6] transition-colors inline-flex items-center gap-2"
+              >
+                <Instagram className="w-4 h-4" />
+                <span>DM {cms.instagramHandle}</span>
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
+            {featuredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 3. Story & Customised Wedding Thalis Split */}
