@@ -335,14 +335,17 @@ export async function fetchAllUsersAdmin(): Promise<UserProfile[]> {
 }
 
 // ---------- Orders ----------
-export async function createOrder(payload: Omit<Order, 'id' | 'createdAt' | 'updatedAt' | 'status'>): Promise<Order> {
+export async function createOrder(
+  payload: Omit<Order, 'id' | 'createdAt' | 'updatedAt' | 'status'> & { status?: OrderStatus },
+): Promise<Order> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Please sign in to place your order.');
   const id = `ord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const initialStatus: OrderStatus = payload.status || 'payment_under_review';
   const orderDoc = {
     ...stripUndefined(payload as unknown as Record<string, unknown>),
     userId: uid,
-    status: 'pending' as OrderStatus,
+    status: initialStatus,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -352,7 +355,7 @@ export async function createOrder(payload: Omit<Order, 'id' | 'createdAt' | 'upd
       ...payload,
       id,
       userId: uid,
-      status: 'pending',
+      status: initialStatus,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -486,6 +489,23 @@ export async function fetchCmsSettings(): Promise<CmsSettings> {
       if (!merged.storeAddress || merged.storeAddress.includes('Jaipur Studio')) {
         merged.storeAddress = 'Trinetra Trends, Sri Ganganagar, Rajasthan';
       }
+      if (!merged.standardShippingFee || merged.standardShippingFee === 99) {
+        merged.standardShippingFee = 49;
+      }
+      if (!merged.announcementBarText || merged.announcementBarText.includes('Free Shipping on orders over ₹999')) {
+        merged.announcementBarText = 'Flat ₹49 Delivery Across India · UPI Only Checkout · Customised Wedding Thalis';
+      }
+      if (!merged.paymentGatewayNote || merged.paymentGatewayNote.includes('Cash on Delivery')) {
+        merged.paymentGatewayNote = INITIAL_CMS_SETTINGS.paymentGatewayNote;
+      }
+      merged.shippingFreeThreshold = 0;
+      merged.paymentCodEnabled = false;
+      merged.upiPhone = !merged.upiPhone || merged.upiPhone.trim() === '7340475075'
+        ? '9274744636'
+        : merged.upiPhone.trim();
+      merged.upiId = !merged.upiId || merged.upiId.trim() === '7340475075@upi'
+        ? '9274744636@ptyes'
+        : merged.upiId.trim();
       return merged;
     }
     return INITIAL_CMS_SETTINGS;
@@ -502,11 +522,13 @@ export async function saveCmsSettings(settings: CmsSettings): Promise<void> {
         heroSlides: settings.heroSlides,
         seoTitle: settings.seoTitle,
         seoDescription: settings.seoDescription,
-        shippingFreeThreshold: Number(settings.shippingFreeThreshold) || 0,
-        standardShippingFee: Number(settings.standardShippingFee) || 0,
+        shippingFreeThreshold: 0,
+        standardShippingFee: Number(settings.standardShippingFee) || 49,
         taxRatePercent: Number(settings.taxRatePercent) || 0,
-        paymentCodEnabled: Boolean(settings.paymentCodEnabled),
+        paymentCodEnabled: false,
         paymentGatewayNote: settings.paymentGatewayNote,
+        upiId: (settings.upiId || '9274744636@ptyes').trim().slice(0, 120),
+        upiPhone: (settings.upiPhone || '9274744636').trim().slice(0, 32),
         instagramHandle: settings.instagramHandle,
         instagramDmUrl: settings.instagramDmUrl,
         contactEmail: settings.contactEmail,

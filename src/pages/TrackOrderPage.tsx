@@ -4,6 +4,13 @@ import { useStore } from '../context/StoreContext';
 import { fetchUserOrders } from '../firebase/storeService';
 import type { Order } from '../types/store';
 import { formatDate, formatINR } from '../utils/format';
+import {
+  TRACKING_MILESTONES,
+  getOrderStatusLabel,
+  getPaymentStatusLabel,
+  getPaymentStatusTone,
+  getTrackingStepIndex,
+} from '../utils/orderStatus';
 
 export const TrackOrderPage: React.FC<{ initialOrderNumber?: string }> = ({ initialOrderNumber }) => {
   const { user, lastOrder, setAuthModalOpen } = useStore();
@@ -36,8 +43,7 @@ export const TrackOrderPage: React.FC<{ initialOrderNumber?: string }> = ({ init
     setFound(match || null);
   };
 
-  const steps = ['pending', 'packed', 'shipped', 'delivered'];
-  const currentIdx = found ? Math.max(0, steps.indexOf(found.status)) : -1;
+  const currentIdx = found ? getTrackingStepIndex(found.status) : -1;
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14">
@@ -81,37 +87,87 @@ export const TrackOrderPage: React.FC<{ initialOrderNumber?: string }> = ({ init
 
       {found ? (
         <div className="bg-white border border-[#E5DFD3] p-6 sm:p-8 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5DFD3]">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#E5DFD3]">
             <div>
               <p className="font-mono text-base font-semibold text-[#171513]">{found.orderNumber}</p>
               <p className="text-xs text-[#645D54]">Placed on {formatDate(found.createdAt)}</p>
             </div>
-            <div className="text-right tabular-nums">
+            <div className="text-right tabular-nums space-y-1">
               <p className="text-sm font-semibold text-[#171513]">{formatINR(found.total)}</p>
-              <p className="text-xs capitalize text-[#6E1D27] font-medium">{found.status.replace('_', ' ')}</p>
+              <p className="text-xs text-[#6E1D27] font-medium">{getOrderStatusLabel(found.status)}</p>
+              <span
+                className={`inline-block px-2 py-0.5 text-[11px] font-medium border ${getPaymentStatusTone(found.paymentStatus)}`}
+              >
+                {getPaymentStatusLabel(found.paymentStatus)}
+              </span>
             </div>
           </div>
 
-          {/* Milestones */}
-          {found.status !== 'cancelled' && found.status !== 'returned' && found.status !== 'return_requested' && (
-            <div className="grid grid-cols-4 gap-2 py-2">
-              {steps.map((step, i) => {
+          {/* 8-Step Milestones */}
+          {currentIdx >= 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 py-2">
+              {TRACKING_MILESTONES.map((step, i) => {
                 const done = i <= currentIdx;
                 return (
-                  <div key={step} className="text-center">
+                  <div key={step.key} className="text-center">
                     <div
-                      className={`w-8 h-8 mx-auto flex items-center justify-center border mb-2 ${
+                      className={`w-8 h-8 mx-auto flex items-center justify-center border mb-1.5 ${
                         done ? 'bg-[#6E1D27] border-[#6E1D27] text-white' : 'bg-[#FAF9F6] border-[#E5DFD3] text-[#968E83]'
                       }`}
                     >
-                      {i === 2 ? <Truck className="w-4 h-4" /> : i === 1 ? <Package className="w-4 h-4" /> : <Check className="w-4 h-4" />}
+                      {step.key === 'shipping' || step.key === 'arrived_at_city' || step.key === 'arriving_today' ? (
+                        <Truck className="w-4 h-4" />
+                      ) : step.key === 'ready_for_dispatch' ? (
+                        <Package className="w-4 h-4" />
+                      ) : (
+                        <Check className="w-4 h-4" />
+                      )}
                     </div>
-                    <p className={`text-xs capitalize ${done ? 'text-[#171513] font-medium' : 'text-[#968E83]'}`}>
-                      {step}
+                    <p className={`text-[11px] leading-tight ${done ? 'text-[#171513] font-medium' : 'text-[#968E83]'}`}>
+                      {step.label}
                     </p>
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Payment Verification Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#FAF9F6] border border-[#E5DFD3] p-3.5 text-xs">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Payment App</p>
+              <p className="font-medium text-[#171513]">{found.paymentApp || 'UPI App'}</p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Transaction / UTR #</p>
+              <p className="font-mono text-[#171513] break-all">{found.paymentTransactionId || 'Pending reference'}</p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Payment Confirmation</p>
+              <p className="font-medium text-[#171513]">{getPaymentStatusLabel(found.paymentStatus)}</p>
+            </div>
+          </div>
+
+          {((typeof found.refundedAmount === 'number' && found.refundedAmount > 0) || found.refundTransactionDetails) && (
+            <div className="bg-[#FBF6EB] border border-[#E6D1A3] p-3.5 text-xs space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C5B12]">Refund Details</p>
+              {typeof found.refundedAmount === 'number' && found.refundedAmount > 0 && (
+                <p className="text-[#171513]">
+                  Refunded Amount: <span className="font-semibold tabular-nums">{formatINR(found.refundedAmount)}</span>
+                </p>
+              )}
+              {found.refundTransactionDetails && (
+                <p className="text-[#645D54]">
+                  Transaction Details: <span className="font-mono text-[#171513]">{found.refundTransactionDetails}</span>
+                </p>
+              )}
+            </div>
+          )}
+
+          {found.paymentStatusNote && (
+            <div className="p-3 bg-[#F2EFE9] border border-[#E5DFD3] text-xs text-[#645D54]">
+              <span className="font-medium text-[#171513]">Studio Update: </span>
+              <span>{found.paymentStatusNote}</span>
             </div>
           )}
 

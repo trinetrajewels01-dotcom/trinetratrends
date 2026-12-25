@@ -21,7 +21,7 @@ export const CATEGORIES = [
 ] as const;
 
 export const INITIAL_CMS_SETTINGS: CmsSettings = {
-  announcementBarText: 'Free Shipping on orders over ₹999 · Customised Wedding Thalis crafted to order',
+  announcementBarText: 'Flat ₹49 Delivery Across India · UPI Only Checkout · Customised Wedding Thalis',
   heroSlides: [
     {
       image: STORE_IMAGES.templeBeadedSet,
@@ -76,12 +76,14 @@ export const INITIAL_CMS_SETTINGS: CmsSettings = {
   seoTitle: 'Trinetra Trends by Falguni Sharma – Jewellery & Wedding Thalis',
   seoDescription:
     'Discover handcrafted Indian jewellery, customised wedding pooja thalis, bridal choodi gift packs, mangalsutras, bracelets, and kundan earrings.',
-  shippingFreeThreshold: 999,
-  standardShippingFee: 99,
+  shippingFreeThreshold: 0,
+  standardShippingFee: 49,
   taxRatePercent: 3,
-  paymentCodEnabled: true,
+  paymentCodEnabled: false,
+  upiPhone: '9274744636',
+  upiId: '9274744636@ptyes',
   paymentGatewayNote:
-    'Online payment gateway (UPI / Cards / NetBanking) is being connected shortly. You may place orders via Cash on Delivery or Reserve & Pay Later via Invoice Link.',
+    'Scan the UPI QR code below using Google Pay, PhonePe, Paytm, or any UPI app to pay the exact order total (including ₹49 flat delivery charges).',
   instagramHandle: '@trinetratrends',
   instagramDmUrl: 'https://ig.me/m/trinetratrends',
   contactEmail: 'trinetrajewels01@gmail.com',
@@ -94,7 +96,7 @@ Welcome to Trinetra Trends by Falguni Sharma. By accessing our storefront, creat
 Each wedding thali, choodi gift pack, and jewellery piece is handcrafted by artisans. Slight variations in stone cut, embroidery layout, pearl shape, or antique gold tone reflect genuine craftsmanship and are not considered defects.
 
 3. Pricing, Taxes & Orders
-All prices are displayed in Indian Rupees (INR). Applicable GST and shipping fees are itemized during checkout prior to order confirmation. Orders over ₹999 qualify for complimentary standard shipping unless otherwise stated.
+All prices are displayed in Indian Rupees (INR). Applicable GST and a flat ₹49 delivery charge are itemized during checkout prior to order confirmation.
 
 4. Customisation & Lead Times
 Customised wedding thalis and personalised bridal choodi packs typically require 4–7 business days to craft before dispatch. Please mention wedding dates clearly in the special requests field.
@@ -105,8 +107,8 @@ We collect account details (name, email, phone, postal code, optional profile pr
 6. Intellectual Property
 All photography, product designs, embroidery patterns, brand marks, and written content belong to Trinetra Trends by Falguni Sharma.
 
-7. Payment Gateway Transition
-Where online gateway integration is pending, Cash on Delivery (COD) and Reservation Invoice orders remain valid upon phone/email confirmation.`,
+7. Payment Method
+All orders are processed via UPI payment only using the official Trinetra Trends QR code displayed at checkout.`,
   refundPolicyContent: `1. Return & Exchange Eligibility
 Standard non-customised jewellery (earrings, bracelets, mangalsutras) may be requested for return or exchange within 7 days of delivery in unused, unworn condition with original tags and heirloom keepsake packaging intact.
 

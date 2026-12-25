@@ -135,8 +135,10 @@ service cloud.firestore {
           'customerPhone', 'shippingAddress', 'city', 'state', 'postalCode',
           'notifyContact', 'specialRequests', 'items', 'subtotal',
           'discountCode', 'discountAmount', 'shippingFee', 'taxAmount', 'total',
-          'paymentMethod', 'paymentStatus', 'status', 'trackingNumber',
-          'courierName', 'returnReason', 'returnRequestedAt', 'createdAt', 'updatedAt'
+          'paymentMethod', 'paymentStatus', 'paymentApp', 'paymentTransactionId',
+          'refundedAmount', 'refundTransactionDetails', 'paymentStatusNote',
+          'status', 'trackingNumber', 'courierName', 'returnReason',
+          'returnRequestedAt', 'createdAt', 'updatedAt'
         ])
         && data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 40
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
@@ -147,8 +149,18 @@ service cloud.firestore {
         && data.subtotal is number && data.subtotal >= 0
         && data.total is number && data.total >= 0
         && data.paymentMethod in ['upi', 'card', 'cod', 'gateway_pending']
-        && data.paymentStatus in ['pending_gateway', 'cod_pending', 'paid', 'refunded']
-        && data.status in ['pending', 'packed', 'shipped', 'delivered', 'cancelled', 'return_requested', 'returned']
+        && data.paymentStatus in [
+          'under_review', 'payment_confirmed', 'payment_not_received',
+          'partial_payment_refunded', 'pending_gateway', 'cod_pending',
+          'paid', 'refunded'
+        ]
+        && data.status in [
+          'pending', 'order_received', 'payment_under_review', 'payment_confirmed',
+          'payment_not_received', 'partial_payment_refunded', 'packed',
+          'ready_for_dispatch', 'shipped', 'shipping', 'arrived_at_city',
+          'arriving_today', 'delivered', 'order_completed', 'order_refunded',
+          'cancelled', 'return_requested', 'returned'
+        ]
         && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 40))
         && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 32))
         && (!('city' in data) || (data.city is string && data.city.size() <= 100))
@@ -160,6 +172,11 @@ service cloud.firestore {
         && (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0))
         && (!('shippingFee' in data) || (data.shippingFee is number && data.shippingFee >= 0))
         && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
+        && (!('paymentApp' in data) || (data.paymentApp is string && data.paymentApp.size() <= 80))
+        && (!('paymentTransactionId' in data) || (data.paymentTransactionId is string && data.paymentTransactionId.size() <= 120))
+        && (!('refundedAmount' in data) || (data.refundedAmount is number && data.refundedAmount >= 0))
+        && (!('refundTransactionDetails' in data) || (data.refundTransactionDetails is string && data.refundTransactionDetails.size() <= 500))
+        && (!('paymentStatusNote' in data) || (data.paymentStatusNote is string && data.paymentStatusNote.size() <= 500))
         && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 80))
         && (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 80))
         && (!('returnReason' in data) || (data.returnReason is string && data.returnReason.size() <= 600))
@@ -185,7 +202,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'announcementBarText', 'heroSlides', 'seoTitle', 'seoDescription',
           'shippingFreeThreshold', 'standardShippingFee', 'taxRatePercent',
-          'paymentCodEnabled', 'paymentGatewayNote', 'instagramHandle',
+          'paymentCodEnabled', 'paymentGatewayNote', 'upiId', 'upiPhone', 'instagramHandle',
           'instagramDmUrl', 'contactEmail', 'contactPhone', 'storeAddress',
           'tcContent', 'refundPolicyContent', 'privacyNotice', 'updatedAt'
         ])
@@ -200,6 +217,8 @@ service cloud.firestore {
         && (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 320))
         && (!('paymentCodEnabled' in data) || data.paymentCodEnabled is bool)
         && (!('paymentGatewayNote' in data) || (data.paymentGatewayNote is string && data.paymentGatewayNote.size() <= 400))
+        && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 120))
+        && (!('upiPhone' in data) || (data.upiPhone is string && data.upiPhone.size() <= 32))
         && (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 180))
         && (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40))
         && (!('storeAddress' in data) || (data.storeAddress is string && data.storeAddress.size() <= 300))
@@ -321,7 +340,8 @@ service cloud.firestore {
       allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isVerified() && isValidId(orderId) && isValidOrder(incoming())
         && incoming().userId == request.auth.uid
-        && incoming().status == 'pending'
+        && incoming().status in ['pending', 'order_received', 'payment_under_review']
+        && incoming().paymentStatus in ['under_review', 'pending_gateway', 'cod_pending']
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming())
@@ -331,8 +351,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (isVerified() && existing().userId == request.auth.uid && (
-            (existing().status == 'pending' && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-            (existing().status == 'delivered' && incoming().status == 'return_requested' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnReason', 'returnRequestedAt', 'updatedAt']))
+            (existing().status in ['pending', 'order_received', 'payment_under_review'] && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (existing().status in ['delivered', 'order_completed'] && incoming().status == 'return_requested' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnReason', 'returnRequestedAt', 'updatedAt']))
           ))
         );
       allow delete: if isAdmin() && isValidId(orderId);

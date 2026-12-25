@@ -425,8 +425,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const shippingFee = useMemo(() => {
     if (cart.length === 0) return 0;
     if (appliedPromo?.type === 'free_shipping' && cartSubtotal >= appliedPromo.minOrderValue) return 0;
-    return cartSubtotal - discountAmount >= cms.shippingFreeThreshold ? 0 : cms.standardShippingFee;
-  }, [appliedPromo, cart.length, cartSubtotal, cms.shippingFreeThreshold, cms.standardShippingFee, discountAmount]);
+    return cms.standardShippingFee;
+  }, [appliedPromo, cart.length, cartSubtotal, cms.standardShippingFee]);
 
   const taxAmount = useMemo(() => {
     const taxable = Math.max(0, cartSubtotal - discountAmount);

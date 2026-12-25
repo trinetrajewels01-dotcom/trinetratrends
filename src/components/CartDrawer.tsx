@@ -28,9 +28,6 @@ export const CartDrawer: React.FC = () => {
 
   if (!cartOpen) return null;
 
-  const remainingForFreeShip = Math.max(0, cms.shippingFreeThreshold - (cartSubtotal - discountAmount));
-  const progressPct = Math.min(100, Math.round(((cartSubtotal - discountAmount) / Math.max(1, cms.shippingFreeThreshold)) * 100));
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
@@ -52,20 +49,14 @@ export const CartDrawer: React.FC = () => {
           </button>
         </div>
 
-        {/* Free Shipping Progress */}
+        {/* Flat Delivery Notice */}
         {cart.length > 0 && (
           <div className="px-6 py-3 bg-[#F2EFE9] border-b border-[#E5DFD3]">
-            <p className="text-xs text-[#171513] mb-2">
-              {remainingForFreeShip === 0
-                ? 'You have unlocked complimentary standard shipping.'
-                : `Add ${formatINR(remainingForFreeShip)} more for complimentary standard shipping.`}
+            <p className="text-xs text-[#171513]">
+              {shippingFee === 0
+                ? 'Free delivery promo applied to your order.'
+                : `Flat ${formatINR(cms.standardShippingFee)} delivery charge applies · UPI payment only at checkout.`}
             </p>
-            <div className="h-1 w-full bg-[#E5DFD3] overflow-hidden">
-              <div
-                className="h-full bg-[#6E1D27] transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
           </div>
         )}
 

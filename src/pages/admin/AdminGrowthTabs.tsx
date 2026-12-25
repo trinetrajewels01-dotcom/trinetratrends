@@ -286,25 +286,23 @@ export const AdminCmsSettingsTab: React.FC<{
           <textarea rows={2} value={draft.seoDescription} onChange={(e) => setDraft({ ...draft, seoDescription: e.target.value })} className="w-full px-3 py-2 border border-[#E5DFD3]" />
         </div>
         <div>
-          <label className="block font-medium mb-1">Free Shipping Threshold (₹)</label>
-          <input type="number" value={draft.shippingFreeThreshold} onChange={(e) => setDraft({ ...draft, shippingFreeThreshold: Number(e.target.value) })} className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
-        </div>
-        <div>
-          <label className="block font-medium mb-1">Standard Shipping Fee (₹)</label>
+          <label className="block font-medium mb-1">Flat Delivery Charge (₹)</label>
           <input type="number" value={draft.standardShippingFee} onChange={(e) => setDraft({ ...draft, standardShippingFee: Number(e.target.value) })} className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
         </div>
         <div>
           <label className="block font-medium mb-1">GST / Tax Rate (%)</label>
           <input type="number" value={draft.taxRatePercent} onChange={(e) => setDraft({ ...draft, taxRatePercent: Number(e.target.value) })} className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
         </div>
-        <div className="flex items-center pt-5">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={draft.paymentCodEnabled} onChange={(e) => setDraft({ ...draft, paymentCodEnabled: e.target.checked })} className="accent-[#6E1D27]" />
-            <span>Enable Cash on Delivery (COD)</span>
-          </label>
+        <div>
+          <label className="block font-medium mb-1">UPI Mobile Number</label>
+          <input value={draft.upiPhone || ''} onChange={(e) => setDraft({ ...draft, upiPhone: e.target.value })} placeholder="9274744636" className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
+        </div>
+        <div>
+          <label className="block font-medium mb-1">UPI ID (VPA for QR Code)</label>
+          <input value={draft.upiId || ''} onChange={(e) => setDraft({ ...draft, upiId: e.target.value })} placeholder="9274744636@ptyes" className="w-full px-3 py-2 border border-[#E5DFD3]" />
         </div>
         <div className="sm:col-span-2">
-          <label className="block font-medium mb-1">Payment Page Gateway Notice</label>
+          <label className="block font-medium mb-1">UPI Payment Instructions</label>
           <textarea rows={2} value={draft.paymentGatewayNote} onChange={(e) => setDraft({ ...draft, paymentGatewayNote: e.target.value })} className="w-full px-3 py-2 border border-[#E5DFD3]" />
         </div>
         <div>

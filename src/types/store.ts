@@ -1,14 +1,33 @@
 export type ProductStatus = 'active' | 'draft' | 'pending_review' | 'hidden';
 export type OrderStatus =
   | 'pending'
+  | 'order_received'
+  | 'payment_under_review'
+  | 'payment_confirmed'
+  | 'payment_not_received'
+  | 'partial_payment_refunded'
   | 'packed'
+  | 'ready_for_dispatch'
   | 'shipped'
+  | 'shipping'
+  | 'arrived_at_city'
+  | 'arriving_today'
   | 'delivered'
+  | 'order_completed'
+  | 'order_refunded'
   | 'cancelled'
   | 'return_requested'
   | 'returned';
 export type PaymentMethod = 'upi' | 'card' | 'cod' | 'gateway_pending';
-export type PaymentStatus = 'pending_gateway' | 'cod_pending' | 'paid' | 'refunded';
+export type PaymentStatus =
+  | 'under_review'
+  | 'payment_confirmed'
+  | 'payment_not_received'
+  | 'partial_payment_refunded'
+  | 'pending_gateway'
+  | 'cod_pending'
+  | 'paid'
+  | 'refunded';
 export type PromoType = 'percentage' | 'fixed' | 'free_shipping' | 'bundle';
 export type EnquiryType = 'contact' | 'chat' | 'custom_thali' | 'support';
 export type EnquiryStatus = 'open' | 'replied' | 'resolved';
@@ -159,6 +178,11 @@ export interface Order {
   total: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  paymentApp?: string;
+  paymentTransactionId?: string;
+  refundedAmount?: number;
+  refundTransactionDetails?: string;
+  paymentStatusNote?: string;
   status: OrderStatus;
   trackingNumber?: string;
   courierName?: string;
@@ -201,6 +225,8 @@ export interface CmsSettings {
   taxRatePercent: number;
   paymentCodEnabled: boolean;
   paymentGatewayNote: string;
+  upiId?: string;
+  upiPhone?: string;
   instagramHandle: string;
   instagramDmUrl: string;
   contactEmail: string;

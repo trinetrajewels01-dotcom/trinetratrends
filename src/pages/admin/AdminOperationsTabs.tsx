@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Printer, Trash2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Printer, Trash2 } from 'lucide-react';
 import {
   createPurchaseOrder,
   deleteReview,
@@ -13,12 +13,20 @@ import type {
   Enquiry,
   Order,
   OrderStatus,
+  PaymentStatus,
   Product,
   PurchaseOrder,
   Review,
   UserProfile,
 } from '../../types/store';
 import { formatDate, formatINR } from '../../utils/format';
+import {
+  ORDER_STATUS_OPTIONS,
+  PAYMENT_STATUS_OPTIONS,
+  getOrderStatusLabel,
+  getPaymentStatusLabel,
+  getPaymentStatusTone,
+} from '../../utils/orderStatus';
 
 // -------- Inventory & Purchase Orders --------
 export const AdminInventoryTab: React.FC<{
@@ -149,6 +157,53 @@ export const AdminInventoryTab: React.FC<{
   );
 };
 
+function normalizeOrderStatusForSelect(status: OrderStatus): OrderStatus {
+  switch (status) {
+    case 'pending':
+      return 'order_received';
+    case 'packed':
+      return 'ready_for_dispatch';
+    case 'shipped':
+      return 'shipping';
+    case 'delivered':
+      return 'order_completed';
+    case 'returned':
+      return 'order_refunded';
+    default:
+      return status;
+  }
+}
+
+function normalizePaymentStatusForSelect(status: PaymentStatus): PaymentStatus {
+  switch (status) {
+    case 'pending_gateway':
+    case 'cod_pending':
+      return 'under_review';
+    case 'paid':
+      return 'payment_confirmed';
+    default:
+      return status;
+  }
+}
+
+function syncPaymentStatusFromOrderStatus(next: OrderStatus, current: PaymentStatus): PaymentStatus {
+  switch (next) {
+    case 'payment_under_review':
+      return 'under_review';
+    case 'payment_confirmed':
+      return 'payment_confirmed';
+    case 'payment_not_received':
+      return 'payment_not_received';
+    case 'partial_payment_refunded':
+      return 'partial_payment_refunded';
+    case 'order_refunded':
+    case 'returned':
+      return 'refunded';
+    default:
+      return current;
+  }
+}
+
 // -------- Orders & Fulfillment --------
 export const AdminOrdersTab: React.FC<{
   orders: Order[];
@@ -157,12 +212,84 @@ export const AdminOrdersTab: React.FC<{
 }> = ({ orders, reloadAll, showToast }) => {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [savingDetailId, setSavingDetailId] = useState<string | null>(null);
+  const [detailDraft, setDetailDraft] = useState({
+    refundedAmount: '',
+    refundTransactionDetails: '',
+    paymentStatusNote: '',
+    courierName: '',
+  });
+
+  const openEditor = (o: Order) => {
+    setExpandedOrderId(o.id);
+    setDetailDraft({
+      refundedAmount: typeof o.refundedAmount === 'number' && o.refundedAmount > 0 ? String(o.refundedAmount) : '',
+      refundTransactionDetails: o.refundTransactionDetails || '',
+      paymentStatusNote: o.paymentStatusNote || '',
+      courierName: o.courierName || '',
+    });
+  };
+
+  const toggleEditor = (o: Order) => {
+    if (expandedOrderId === o.id) {
+      setExpandedOrderId(null);
+    } else {
+      openEditor(o);
+    }
+  };
+
+  const handleSaveDetails = async (o: Order) => {
+    const rawAmt = detailDraft.refundedAmount.trim();
+    const parsedAmt = rawAmt === '' ? undefined : Number(rawAmt);
+    if (parsedAmt !== undefined && (Number.isNaN(parsedAmt) || parsedAmt < 0)) {
+      showToast('Please enter a valid refunded amount.');
+      return;
+    }
+    setSavingDetailId(o.id);
+    try {
+      const updates: Partial<Order> = {
+        refundTransactionDetails: detailDraft.refundTransactionDetails.trim().slice(0, 500),
+        paymentStatusNote: detailDraft.paymentStatusNote.trim().slice(0, 500),
+        courierName: detailDraft.courierName.trim().slice(0, 80),
+      };
+      if (parsedAmt !== undefined) {
+        updates.refundedAmount = parsedAmt;
+      }
+      await updateOrderAdmin(o.id, updates);
+      await reloadAll();
+      showToast(`Saved refund & payment details for ${o.orderNumber}.`);
+    } catch {
+      showToast('Could not save order details. Please try again.');
+    } finally {
+      setSavingDetailId(null);
+    }
+  };
+
+  const handleQuickConfirmPayment = async (o: Order) => {
+    const shouldAdvanceStatus =
+      o.status === 'pending' ||
+      o.status === 'order_received' ||
+      o.status === 'payment_under_review' ||
+      o.status === 'payment_not_received';
+    await updateOrderAdmin(o.id, {
+      paymentStatus: 'payment_confirmed',
+      status: shouldAdvanceStatus ? 'payment_confirmed' : o.status,
+    });
+    await reloadAll();
+    showToast(`Payment confirmed for ${o.orderNumber}.`);
+  };
 
   const filtered = orders.filter((o) => {
-    if (filterStatus !== 'all' && o.status !== filterStatus) return false;
+    if (filterStatus !== 'all' && normalizeOrderStatusForSelect(o.status) !== filterStatus && o.status !== filterStatus) {
+      return false;
+    }
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return [o.orderNumber, o.customerName, o.customerEmail].join(' ').toLowerCase().includes(q);
+    return [o.orderNumber, o.customerName, o.customerEmail, o.paymentTransactionId || '', o.paymentApp || '']
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
   });
 
   return (
@@ -172,7 +299,7 @@ export const AdminOrdersTab: React.FC<{
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search order #, name, email..."
+          placeholder="Search order #, name, email, UTR..."
           className="px-3 py-2 text-xs border border-[#E5DFD3] bg-white w-64"
         />
         <select
@@ -181,13 +308,12 @@ export const AdminOrdersTab: React.FC<{
           className="px-3 py-2 text-xs border border-[#E5DFD3] bg-white"
         >
           <option value="all">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="packed">Packed</option>
-          <option value="shipped">Shipped</option>
-          <option value="delivered">Delivered</option>
+          {ORDER_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
           <option value="return_requested">Return Requested</option>
-          <option value="returned">Returned</option>
-          <option value="cancelled">Cancelled</option>
         </select>
         <button
           type="button"
@@ -206,65 +332,228 @@ export const AdminOrdersTab: React.FC<{
               <th className="py-3 px-4">Order</th>
               <th className="py-3 px-4">Customer</th>
               <th className="py-3 px-4 text-right">Total</th>
-              <th className="py-3 px-4">Payment</th>
+              <th className="py-3 px-4">Payment Verification</th>
               <th className="py-3 px-4">Tracking</th>
-              <th className="py-3 px-4">Status</th>
+              <th className="py-3 px-4">Order Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5DFD3]">
-            {filtered.map((o) => (
-              <tr key={o.id}>
-                <td className="py-3 px-4">
-                  <p className="font-mono font-semibold text-[#171513]">{o.orderNumber}</p>
-                  <p className="text-[11px] text-[#645D54]">{formatDate(o.createdAt)}</p>
-                </td>
-                <td className="py-3 px-4">
-                  <p className="font-medium text-[#171513]">{o.customerName}</p>
-                  <p className="text-[11px] text-[#645D54]">{o.customerEmail}</p>
-                  {o.returnReason && <p className="text-[11px] text-[#6E1D27] mt-1">Return: {o.returnReason}</p>}
-                </td>
-                <td className="py-3 px-4 text-right tabular-nums font-medium">{formatINR(o.total)}</td>
-                <td className="py-3 px-4 capitalize text-[#645D54]">
-                  {o.paymentMethod} · {o.paymentStatus.replace('_', ' ')}
-                </td>
-                <td className="py-3 px-4">
-                  <input
-                    defaultValue={o.trackingNumber || ''}
-                    placeholder="AWB #"
-                    onBlur={async (e) => {
-                      if (e.target.value !== (o.trackingNumber || '')) {
-                        await updateOrderAdmin(o.id, { trackingNumber: e.target.value, courierName: o.courierName || 'Delhivery' });
-                        showToast('Tracking updated.');
-                      }
-                    }}
-                    className="w-28 px-2 py-1 border border-[#E5DFD3] font-mono text-[11px]"
-                  />
-                </td>
-                <td className="py-3 px-4">
-                  <select
-                    value={o.status}
-                    onChange={async (e) => {
-                      const next = e.target.value as OrderStatus;
-                      await updateOrderAdmin(o.id, {
-                        status: next,
-                        paymentStatus: next === 'returned' ? 'refunded' : o.paymentStatus,
-                      });
-                      await reloadAll();
-                      showToast(`Order ${o.orderNumber} updated to ${next}.`);
-                    }}
-                    className="px-2 py-1 border border-[#E5DFD3] bg-white"
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="packed">Packed</option>
-                    <option value="shipped">Shipped</option>
-                    <option value="delivered">Delivered</option>
-                    <option value="return_requested">Return Requested</option>
-                    <option value="returned">Returned / Refunded</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </td>
-              </tr>
-            ))}
+            {filtered.map((o) => {
+              const normPayment = normalizePaymentStatusForSelect(o.paymentStatus);
+              const normStatus = normalizeOrderStatusForSelect(o.status);
+              const needsPaymentConfirmation =
+                normPayment === 'under_review' || normPayment === 'payment_not_received';
+              const isExpanded = expandedOrderId === o.id;
+
+              return (
+                <React.Fragment key={o.id}>
+                  <tr className="align-top">
+                    <td className="py-3 px-4">
+                      <p className="font-mono font-semibold text-[#171513]">{o.orderNumber}</p>
+                      <p className="text-[11px] text-[#645D54]">{formatDate(o.createdAt)}</p>
+                    </td>
+                    <td className="py-3 px-4">
+                      <p className="font-medium text-[#171513]">{o.customerName}</p>
+                      <p className="text-[11px] text-[#645D54]">{o.customerEmail}</p>
+                      {o.customerPhone && <p className="text-[11px] text-[#645D54] tabular-nums">{o.customerPhone}</p>}
+                      {o.specialRequests && (
+                        <p className="text-[11px] text-[#645D54] mt-1">Note: {o.specialRequests}</p>
+                      )}
+                      {o.returnReason && <p className="text-[11px] text-[#6E1D27] mt-1">Return: {o.returnReason}</p>}
+                    </td>
+                    <td className="py-3 px-4 text-right tabular-nums">
+                      <p className="font-medium text-[#171513]">{formatINR(o.total)}</p>
+                      {typeof o.refundedAmount === 'number' && o.refundedAmount > 0 && (
+                        <p className="text-[11px] text-[#8C5B12] mt-0.5">Refunded: {formatINR(o.refundedAmount)}</p>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 space-y-2 min-w-[220px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`px-2 py-0.5 text-[10px] font-medium border ${getPaymentStatusTone(o.paymentStatus)}`}>
+                          {getPaymentStatusLabel(o.paymentStatus)}
+                        </span>
+                        <span className="text-[10px] uppercase text-[#645D54]">{o.paymentMethod}</span>
+                      </div>
+                      <div className="text-[11px] text-[#645D54] space-y-0.5">
+                        {o.paymentApp && (
+                          <p>
+                            App: <span className="text-[#171513] font-medium">{o.paymentApp}</span>
+                          </p>
+                        )}
+                        {o.paymentTransactionId && (
+                          <p className="break-all">
+                            UTR: <span className="font-mono text-[#171513]">{o.paymentTransactionId}</span>
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label={`Payment confirmation status for ${o.orderNumber}`}
+                          value={normPayment}
+                          onChange={async (e) => {
+                            const nextPay = e.target.value as PaymentStatus;
+                            await updateOrderAdmin(o.id, { paymentStatus: nextPay });
+                            await reloadAll();
+                            showToast(`Payment status updated to ${getPaymentStatusLabel(nextPay)}.`);
+                            if (nextPay === 'partial_payment_refunded' || nextPay === 'refunded') {
+                              openEditor(o);
+                            }
+                          }}
+                          className="px-2 py-1 border border-[#E5DFD3] bg-white text-[11px]"
+                        >
+                          {PAYMENT_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        {needsPaymentConfirmation && (
+                          <button
+                            type="button"
+                            onClick={() => void handleQuickConfirmPayment(o)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#1D5B47] text-white text-[11px] font-medium hover:bg-[#164636] cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Confirm Payment</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <input
+                        defaultValue={o.trackingNumber || ''}
+                        placeholder="AWB #"
+                        onBlur={async (e) => {
+                          if (e.target.value !== (o.trackingNumber || '')) {
+                            await updateOrderAdmin(o.id, {
+                              trackingNumber: e.target.value.trim().slice(0, 80),
+                              courierName: o.courierName || 'Delhivery',
+                            });
+                            showToast('Tracking updated.');
+                          }
+                        }}
+                        className="w-28 px-2 py-1 border border-[#E5DFD3] font-mono text-[11px]"
+                      />
+                    </td>
+                    <td className="py-3 px-4 space-y-2 min-w-[230px]">
+                      <select
+                        aria-label={`Order status for ${o.orderNumber}`}
+                        value={normStatus}
+                        onChange={async (e) => {
+                          const next = e.target.value as OrderStatus;
+                          const nextPay = syncPaymentStatusFromOrderStatus(next, o.paymentStatus);
+                          await updateOrderAdmin(o.id, {
+                            status: next,
+                            paymentStatus: nextPay,
+                          });
+                          await reloadAll();
+                          showToast(`Order ${o.orderNumber} updated to ${getOrderStatusLabel(next)}.`);
+                          if (next === 'partial_payment_refunded' || next === 'order_refunded') {
+                            openEditor(o);
+                          }
+                        }}
+                        className="w-full px-2 py-1 border border-[#E5DFD3] bg-white text-[11px]"
+                      >
+                        {ORDER_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                        {o.status === 'return_requested' && (
+                          <option value="return_requested">Return Requested</option>
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => toggleEditor(o)}
+                        className="inline-flex items-center gap-1 text-[11px] text-[#6E1D27] hover:underline cursor-pointer"
+                      >
+                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        <span>{isExpanded ? 'Hide Refund / Details' : 'Details / Refund'}</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  {isExpanded && (
+                    <tr className="bg-[#FAF9F6]">
+                      <td colSpan={6} className="px-4 py-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                          <div>
+                            <label className="block text-[10px] uppercase tracking-wider text-[#645D54] mb-1">
+                              Refunded Amount (₹)
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={detailDraft.refundedAmount}
+                              onChange={(e) => setDetailDraft((p) => ({ ...p, refundedAmount: e.target.value }))}
+                              placeholder="0"
+                              className="w-full px-2.5 py-1.5 border border-[#E5DFD3] bg-white tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase tracking-wider text-[#645D54] mb-1">
+                              Refund Transaction Details (UTR / Ref)
+                            </label>
+                            <input
+                              type="text"
+                              value={detailDraft.refundTransactionDetails}
+                              onChange={(e) =>
+                                setDetailDraft((p) => ({ ...p, refundTransactionDetails: e.target.value }))
+                              }
+                              placeholder="e.g. Refunded via GPay UTR 4359..."
+                              className="w-full px-2.5 py-1.5 border border-[#E5DFD3] bg-white font-mono text-[11px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase tracking-wider text-[#645D54] mb-1">
+                              Courier Name
+                            </label>
+                            <input
+                              type="text"
+                              value={detailDraft.courierName}
+                              onChange={(e) => setDetailDraft((p) => ({ ...p, courierName: e.target.value }))}
+                              placeholder="e.g. Delhivery / DTDC"
+                              className="w-full px-2.5 py-1.5 border border-[#E5DFD3] bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase tracking-wider text-[#645D54] mb-1">
+                              Customer Update Note (My Orders)
+                            </label>
+                            <input
+                              type="text"
+                              value={detailDraft.paymentStatusNote}
+                              onChange={(e) => setDetailDraft((p) => ({ ...p, paymentStatusNote: e.target.value }))}
+                              placeholder="Shown to customer in My Orders"
+                              className="w-full px-2.5 py-1.5 border border-[#E5DFD3] bg-white"
+                            />
+                          </div>
+                        </div>
+                        <div className="mt-3 flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedOrderId(null)}
+                            className="px-3 py-1.5 border border-[#E5DFD3] bg-white text-[#645D54] text-[11px] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingDetailId === o.id}
+                            onClick={() => void handleSaveDetails(o)}
+                            className="px-4 py-1.5 bg-[#6E1D27] text-white text-[11px] font-medium hover:bg-[#58161E] disabled:opacity-60 cursor-pointer"
+                          >
+                            {savingDetailId === o.id ? 'Saving...' : 'Save Details'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="py-10 text-center text-[#645D54]">No orders match this filter.</td>

@@ -10,6 +10,13 @@ import {
 } from '../firebase/storeService';
 import type { Order } from '../types/store';
 import { formatDate, formatINR } from '../utils/format';
+import {
+  getOrderStatusLabel,
+  getPaymentStatusLabel,
+  getPaymentStatusTone,
+  isOrderCancellable,
+  isOrderReturnEligible,
+} from '../utils/orderStatus';
 import { ProductCard } from '../components/ProductCard';
 
 export const AccountPage: React.FC<{ initialTab?: 'profile' | 'orders' | 'wishlist' | 'preferences' }> = ({
@@ -209,57 +216,126 @@ export const AccountPage: React.FC<{ initialTab?: 'profile' | 'orders' | 'wishli
               </button>
             </div>
           ) : (
-            orders.map((order) => (
-              <div key={order.id} className="bg-white border border-[#E5DFD3] p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5DFD3]">
-                  <div>
-                    <p className="font-mono text-sm font-semibold text-[#171513]">{order.orderNumber}</p>
-                    <p className="text-xs text-[#645D54]">
-                      Placed {formatDate(order.createdAt)} · Status: <span className="capitalize text-[#171513] font-medium">{order.status.replace('_', ' ')}</span>
-                    </p>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <p className="text-sm font-semibold text-[#171513]">{formatINR(order.total)}</p>
-                    <p className="text-[11px] text-[#645D54] capitalize">{order.paymentStatus.replace('_', ' ')}</p>
-                  </div>
-                </div>
+            orders.map((order) => {
+              const hasRefundDetails =
+                (typeof order.refundedAmount === 'number' && order.refundedAmount > 0) ||
+                Boolean(order.refundTransactionDetails);
 
-                <ul className="space-y-2 text-xs text-[#645D54]">
-                  {order.items.map((item, i) => (
-                    <li key={i} className="flex justify-between">
-                      <span>{item.title} × {item.quantity}</span>
-                      <span className="tabular-nums text-[#171513]">{formatINR(item.price * item.quantity)}</span>
-                    </li>
-                  ))}
-                </ul>
+              return (
+                <div key={order.id} className="bg-white border border-[#E5DFD3] p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#E5DFD3]">
+                    <div className="space-y-1">
+                      <p className="font-mono text-sm font-semibold text-[#171513]">{order.orderNumber}</p>
+                      <p className="text-xs text-[#645D54]">
+                        Placed {formatDate(order.createdAt)} · Order Status:{' '}
+                        <span className="text-[#171513] font-medium">{getOrderStatusLabel(order.status)}</span>
+                      </p>
+                    </div>
+                    <div className="text-right tabular-nums space-y-1">
+                      <p className="text-sm font-semibold text-[#171513]">{formatINR(order.total)}</p>
+                      <span
+                        className={`inline-block px-2 py-0.5 text-[11px] font-medium border ${getPaymentStatusTone(order.paymentStatus)}`}
+                      >
+                        {getPaymentStatusLabel(order.paymentStatus)}
+                      </span>
+                    </div>
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate({ name: 'track-order', orderNumber: order.orderNumber })}
-                    className="px-4 py-1.5 text-xs border border-[#171513] text-[#171513] hover:bg-[#171513] hover:text-white cursor-pointer"
-                  >
-                    Live Status
-                  </button>
-                  {order.status === 'pending' && (
+                  {/* Submitted Payment Details */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[#FAF9F6] border border-[#E5DFD3] p-3 text-xs">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Payment Method</p>
+                      <p className="font-medium text-[#171513] uppercase">{order.paymentMethod}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Payment App</p>
+                      <p className="font-medium text-[#171513]">{order.paymentApp || 'UPI App'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Transaction / UTR #</p>
+                      <p className="font-mono text-[#171513] break-all">{order.paymentTransactionId || 'Pending reference'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#645D54]">Confirmation Status</p>
+                      <p className="font-medium text-[#171513]">{getPaymentStatusLabel(order.paymentStatus)}</p>
+                    </div>
+                  </div>
+
+                  {hasRefundDetails && (
+                    <div className="bg-[#FBF6EB] border border-[#E6D1A3] p-3.5 text-xs space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C5B12]">
+                        Refund Details
+                      </p>
+                      {typeof order.refundedAmount === 'number' && order.refundedAmount > 0 && (
+                        <p className="text-[#171513]">
+                          Refunded Amount: <span className="font-semibold tabular-nums">{formatINR(order.refundedAmount)}</span>
+                        </p>
+                      )}
+                      {order.refundTransactionDetails && (
+                        <p className="text-[#645D54]">
+                          Transaction Details:{' '}
+                          <span className="font-mono text-[#171513]">{order.refundTransactionDetails}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {order.paymentStatusNote && (
+                    <div className="p-3 bg-[#F2EFE9] border border-[#E5DFD3] text-xs text-[#645D54]">
+                      <span className="font-medium text-[#171513]">Studio Update: </span>
+                      <span>{order.paymentStatusNote}</span>
+                    </div>
+                  )}
+
+                  {(order.courierName || order.trackingNumber) && (
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-[#645D54]">
+                      <span>
+                        Courier: <strong className="text-[#171513]">{order.courierName || 'Studio Dispatch'}</strong>
+                      </span>
+                      <span className="font-mono text-[#171513]">AWB: {order.trackingNumber || 'Pending assignment'}</span>
+                    </div>
+                  )}
+
+                  <ul className="space-y-2 text-xs text-[#645D54] pt-2 border-t border-[#E5DFD3]">
+                    {order.items.map((item, i) => (
+                      <li key={i} className="flex justify-between">
+                        <span>{item.title} × {item.quantity}</span>
+                        <span className="tabular-nums text-[#171513]">{formatINR(item.price * item.quantity)}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {order.returnReason && (
+                    <p className="text-xs text-[#6E1D27]">Return reason: {order.returnReason}</p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
                     <button
                       type="button"
-                      onClick={() => void handleCancelOrder(order.id)}
-                      className="px-4 py-1.5 text-xs border border-[#6E1D27] text-[#6E1D27] hover:bg-[#6E1D27] hover:text-white cursor-pointer"
+                      onClick={() => navigate({ name: 'track-order', orderNumber: order.orderNumber })}
+                      className="px-4 py-1.5 text-xs border border-[#171513] text-[#171513] hover:bg-[#171513] hover:text-white cursor-pointer"
                     >
-                      Cancel Order
+                      Live Status
                     </button>
-                  )}
-                  {order.status === 'delivered' && (
-                    <button
-                      type="button"
-                      onClick={() => setReturnTargetId(returnTargetId === order.id ? null : order.id)}
-                      className="px-4 py-1.5 text-xs bg-[#6E1D27] text-white hover:bg-[#58161E] cursor-pointer"
-                    >
-                      Request Return
-                    </button>
-                  )}
-                </div>
+                    {isOrderCancellable(order.status) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCancelOrder(order.id)}
+                        className="px-4 py-1.5 text-xs border border-[#6E1D27] text-[#6E1D27] hover:bg-[#6E1D27] hover:text-white cursor-pointer"
+                      >
+                        Cancel Order
+                      </button>
+                    )}
+                    {isOrderReturnEligible(order.status) && (
+                      <button
+                        type="button"
+                        onClick={() => setReturnTargetId(returnTargetId === order.id ? null : order.id)}
+                        className="px-4 py-1.5 text-xs bg-[#6E1D27] text-white hover:bg-[#58161E] cursor-pointer"
+                      >
+                        Request Return
+                      </button>
+                    )}
+                  </div>
 
                 {returnTargetId === order.id && (
                   <div className="pt-3 border-t border-[#E5DFD3] space-y-2">
@@ -279,8 +355,9 @@ export const AccountPage: React.FC<{ initialTab?: 'profile' | 'orders' | 'wishli
                     </button>
                   </div>
                 )}
-              </div>
-            ))
+                </div>
+              );
+            })
           )}
         </div>
       )}

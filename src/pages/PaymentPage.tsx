@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
-import { CheckCircle2, CreditCard, Instagram, Landmark, QrCode, Truck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Check, CheckCircle2, Copy, ExternalLink, Instagram } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { createOrder } from '../firebase/storeService';
-import type { PaymentMethod } from '../types/store';
 import { formatINR, generateOrderNumber } from '../utils/format';
+import {
+  getOrderStatusLabel,
+  getPaymentStatusLabel,
+  getPaymentStatusTone,
+} from '../utils/orderStatus';
 
 export const PaymentPage: React.FC = () => {
   const {
@@ -25,8 +30,38 @@ export const PaymentPage: React.FC = () => {
     showToast,
   } = useStore();
 
-  const [method, setMethod] = useState<PaymentMethod>(cms.paymentCodEnabled ? 'cod' : 'gateway_pending');
+  const [utrRef, setUtrRef] = useState('');
+  const [paymentApp, setPaymentApp] = useState('');
+  const [otherAppName, setOtherAppName] = useState('');
+  const [paymentError, setPaymentError] = useState('');
+  const [copiedKey, setCopiedKey] = useState<'id' | 'phone' | null>(null);
   const [placing, setPlacing] = useState(false);
+
+  const upiPhone = (cms.upiPhone || '9274744636').trim();
+  const upiId = (cms.upiId || '9274744636@ptyes').trim();
+  const payableAmount = useMemo(() => Number(cartTotal.toFixed(2)), [cartTotal]);
+
+  const upiUri = useMemo(() => {
+    const params = new URLSearchParams({
+      pa: upiId,
+      pn: 'Trinetra Trends',
+      am: payableAmount.toFixed(2),
+      cu: 'INR',
+      tn: 'Trinetra Trends Order',
+    });
+    return `upi://pay?${params.toString()}`;
+  }, [payableAmount, upiId]);
+
+  const handleCopy = async (value: string, key: 'id' | 'phone') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      showToast(key === 'id' ? 'UPI ID copied.' : 'UPI number copied.');
+      window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
+    } catch {
+      showToast('Could not copy. Please select and copy manually.');
+    }
+  };
 
   if (lastOrder) {
     return (
@@ -34,20 +69,47 @@ export const PaymentPage: React.FC = () => {
         <div className="bg-white border border-[#E5DFD3] p-8 sm:p-10 text-center space-y-5">
           <CheckCircle2 className="w-12 h-12 text-[#6E1D27] mx-auto" strokeWidth={1.5} />
           <div>
-            <p className="text-xs uppercase tracking-widest text-[#9E7C43] mb-1">Order Confirmed</p>
+            <p className="text-xs uppercase tracking-widest text-[#9E7C43] mb-1">
+              {getOrderStatusLabel(lastOrder.status)}
+            </p>
             <h1 className="font-display text-4xl text-[#171513]">Thank you, {lastOrder.customerName}</h1>
           </div>
           <p className="text-sm text-[#645D54] leading-relaxed">
-            Your order <span className="font-semibold text-[#171513] tabular-nums">{lastOrder.orderNumber}</span> has been received and is preparing for studio verification.
-            {lastOrder.paymentStatus === 'pending_gateway'
-              ? ' Payment gateway is pending integration — Falguni Sharma’s team will share your payment link shortly.'
-              : ' Selected payment method: Cash on Delivery (COD).'}
+            Your order <span className="font-semibold text-[#171513] tabular-nums">{lastOrder.orderNumber}</span> has been submitted. Your payment confirmation status is currently <span className="font-semibold text-[#6E1D27]">{getPaymentStatusLabel(lastOrder.paymentStatus)}</span> while our studio manually verifies your UPI transaction. You can check live updates anytime in <span className="font-medium text-[#171513]">My Orders</span>.
           </p>
 
-          <div className="border-y border-[#E5DFD3] py-4 text-left text-xs space-y-1.5 text-[#645D54]">
+          <div className="border-y border-[#E5DFD3] py-4 text-left text-xs space-y-2 text-[#645D54]">
+            <div className="flex items-center justify-between gap-2">
+              <span>Order Status</span>
+              <span className="font-medium text-[#171513]">{getOrderStatusLabel(lastOrder.status)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>Payment Confirmation</span>
+              <span className={`px-2 py-0.5 text-[11px] font-medium border ${getPaymentStatusTone(lastOrder.paymentStatus)}`}>
+                {getPaymentStatusLabel(lastOrder.paymentStatus)}
+              </span>
+            </div>
+            {lastOrder.paymentApp && (
+              <div className="flex items-center justify-between gap-2">
+                <span>Payment App</span>
+                <span className="font-medium text-[#171513]">{lastOrder.paymentApp}</span>
+              </div>
+            )}
+            {lastOrder.paymentTransactionId && (
+              <div className="flex items-center justify-between gap-2">
+                <span>Transaction / UTR #</span>
+                <span className="font-mono text-[#171513]">{lastOrder.paymentTransactionId}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span>Invoice Reference</span>
               <span className="font-mono text-[#171513]">{lastOrder.invoiceNumber}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Delivery Charges</span>
+              <span className="tabular-nums text-[#171513]">
+                {lastOrder.shippingFee ? formatINR(lastOrder.shippingFee) : 'Free'}
+              </span>
             </div>
             <div className="flex justify-between">
               <span>Delivery Address</span>
@@ -56,7 +118,7 @@ export const PaymentPage: React.FC = () => {
               </span>
             </div>
             <div className="flex justify-between font-semibold text-[#171513] pt-2 border-t border-[#E5DFD3]">
-              <span>Order Total</span>
+              <span>Amount Submitted via UPI</span>
               <span className="tabular-nums">{formatINR(lastOrder.total)}</span>
             </div>
           </div>
@@ -64,15 +126,22 @@ export const PaymentPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
-              onClick={() => navigate({ name: 'track-order', orderNumber: lastOrder.orderNumber })}
+              onClick={() => navigate({ name: 'account', tab: 'orders' })}
               className="px-6 py-2.5 bg-[#6E1D27] text-white text-sm font-medium hover:bg-[#58161E] cursor-pointer"
+            >
+              View My Orders
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ name: 'track-order', orderNumber: lastOrder.orderNumber })}
+              className="px-6 py-2.5 border border-[#171513] text-[#171513] text-sm font-medium hover:bg-[#171513] hover:text-white cursor-pointer"
             >
               Track Order
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-6 py-2.5 border border-[#171513] text-[#171513] text-sm font-medium hover:bg-[#171513] hover:text-white cursor-pointer"
+              className="px-6 py-2.5 border border-[#E5DFD3] text-[#171513] text-sm font-medium hover:border-[#171513] cursor-pointer"
             >
               Print Receipt
             </button>
@@ -83,7 +152,7 @@ export const PaymentPage: React.FC = () => {
               className="px-6 py-2.5 border border-[#E5DFD3] text-[#171513] text-sm font-medium hover:border-[#6E1D27] inline-flex items-center gap-2"
             >
               <Instagram className="w-4 h-4 text-[#6E1D27]" />
-              <span>DM Studio</span>
+              <span>Share Screenshot on DM</span>
             </a>
           </div>
         </div>
@@ -116,9 +185,19 @@ export const PaymentPage: React.FC = () => {
       navigate({ name: 'checkout' });
       return;
     }
+    const resolvedAppName = paymentApp === 'Other' ? otherAppName.trim() : paymentApp.trim();
+    if (!resolvedAppName || !utrRef.trim()) {
+      setPaymentError('Please select the payment app name and enter your UPI transaction / UTR number before confirming your order.');
+      return;
+    }
+    setPaymentError('');
     setPlacing(true);
     try {
       const orderNum = generateOrderNumber();
+      const trimmedApp = resolvedAppName.slice(0, 80);
+      const trimmedUtr = utrRef.trim().slice(0, 120);
+      const customerNotes = checkoutDraft.specialRequests.trim().slice(0, 600);
+
       const created = await createOrder({
         orderNumber: orderNum,
         invoiceNumber: `INV-${orderNum.replace('TT-', '')}`,
@@ -131,7 +210,7 @@ export const PaymentPage: React.FC = () => {
         state: checkoutDraft.state,
         postalCode: checkoutDraft.postalCode,
         notifyContact: checkoutDraft.notifyContact,
-        specialRequests: checkoutDraft.specialRequests,
+        specialRequests: customerNotes,
         items: cart.map((c) => ({
           productId: c.productId,
           title: c.title,
@@ -147,12 +226,15 @@ export const PaymentPage: React.FC = () => {
         shippingFee,
         taxAmount,
         total: cartTotal,
-        paymentMethod: method,
-        paymentStatus: method === 'cod' ? 'cod_pending' : 'pending_gateway',
+        paymentMethod: 'upi',
+        paymentStatus: 'under_review',
+        paymentApp: trimmedApp,
+        paymentTransactionId: trimmedUtr,
+        status: 'payment_under_review',
       });
       setLastOrder(created);
       clearCart();
-      showToast(`Order ${created.orderNumber} confirmed.`);
+      showToast(`Order ${created.orderNumber} submitted — payment under review.`);
     } catch {
       showToast('Unable to place order right now. Please try again.');
     } finally {
@@ -160,41 +242,12 @@ export const PaymentPage: React.FC = () => {
     }
   };
 
-  const options: { id: PaymentMethod; title: string; subtitle: string; icon: React.ReactNode; note?: string }[] = [
-    {
-      id: 'cod',
-      title: 'Cash on Delivery (COD)',
-      subtitle: 'Pay in cash or UPI upon delivery of your order.',
-      icon: <Truck className="w-5 h-5 text-[#6E1D27]" />,
-    },
-    {
-      id: 'upi',
-      title: 'UPI QR / Instant App (Gateway Pending)',
-      subtitle: 'Razorpay / Cashfree UPI integration will be activated here.',
-      icon: <QrCode className="w-5 h-5 text-[#9E7C43]" />,
-      note: 'Reserves your order now; no charge occurs on this screen. Our studio will send a verified UPI link.',
-    },
-    {
-      id: 'card',
-      title: 'Credit / Debit Card (Gateway Pending)',
-      subtitle: 'Card checkout form activates automatically once gateway keys are connected.',
-      icon: <CreditCard className="w-5 h-5 text-[#9E7C43]" />,
-      note: 'For your security, card numbers are never collected prior to live gateway activation.',
-    },
-    {
-      id: 'gateway_pending',
-      title: 'Reserve Order & Pay via Invoice Link',
-      subtitle: 'Confirm stock today and complete payment via direct studio link.',
-      icon: <Landmark className="w-5 h-5 text-[#645D54]" />,
-    },
-  ];
-
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div className="pb-6 border-b border-[#E5DFD3] mb-10 flex items-baseline justify-between">
         <div>
           <p className="text-xs uppercase tracking-widest text-[#9E7C43] mb-1">Step 2 of 2</p>
-          <h1 className="font-display text-4xl text-[#171513]">Payment</h1>
+          <h1 className="font-display text-4xl text-[#171513]">UPI Payment</h1>
         </div>
         <button
           type="button"
@@ -206,56 +259,143 @@ export const PaymentPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-        <div className="lg:col-span-7 space-y-5">
-          <div className="p-4 bg-[#F2EFE9] border border-[#E5DFD3] text-xs text-[#171513] leading-relaxed">
-            <p className="font-semibold mb-1">Payment Gateway Notice</p>
-            <p className="text-[#645D54]">{cms.paymentGatewayNote}</p>
-          </div>
+        <div className="lg:col-span-7 space-y-6">
+          <div className="bg-white border border-[#E5DFD3] p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+              {/* Dynamic UPI QR Code */}
+              <div className="p-4 bg-white border border-[#171513]/20 shrink-0 flex flex-col items-center">
+                <QRCodeSVG
+                  value={upiUri}
+                  size={188}
+                  level="M"
+                  includeMargin={false}
+                />
+                <p className="mt-3 text-[11px] font-semibold tracking-wider uppercase text-[#6E1D27] tabular-nums">
+                  Pay {formatINR(cartTotal)}
+                </p>
+              </div>
 
-          <div className="space-y-3">
-            {options.map((opt) => {
-              const selected = method === opt.id;
-              return (
-                <div
-                  key={opt.id}
-                  onClick={() => setMethod(opt.id)}
-                  className={`p-5 border bg-white cursor-pointer transition-colors ${
-                    selected ? 'border-[#6E1D27]' : 'border-[#E5DFD3] hover:border-[#171513]/40'
-                  }`}
-                >
-                  <div className="flex items-start gap-3.5">
-                    <input
-                      type="radio"
-                      checked={selected}
-                      onChange={() => setMethod(opt.id)}
-                      className="mt-1 accent-[#6E1D27]"
-                      aria-label={opt.title}
-                    />
-                    <div className="shrink-0 mt-0.5">{opt.icon}</div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-[#171513]">{opt.title}</p>
-                      <p className="text-xs text-[#645D54] mt-0.5">{opt.subtitle}</p>
-                      {selected && opt.note && (
-                        <p className="text-xs text-[#6E1D27] mt-3 pt-3 border-t border-[#E5DFD3]">
-                          {opt.note}
-                        </p>
-                      )}
-                      {selected && opt.id === 'upi' && (
-                        <div className="mt-4 p-4 border border-dashed border-[#C8BFA9] bg-[#FAF9F6] flex items-center gap-4">
-                          <div className="w-16 h-16 border border-[#E5DFD3] bg-white flex items-center justify-center shrink-0">
-                            <QrCode className="w-10 h-10 text-[#171513]/40" />
-                          </div>
-                          <div className="text-xs text-[#645D54]">
-                            <p className="font-medium text-[#171513]">UPI QR Slot Ready</p>
-                            <p className="mt-0.5">Live dynamic QR will appear here once Razorpay or Cashfree is enabled.</p>
-                          </div>
-                        </div>
-                      )}
+              <div className="flex-1 space-y-4 text-center sm:text-left">
+                <div>
+                  <p className="text-[11px] uppercase tracking-widest text-[#9E7C43]">Scan &amp; Pay via UPI</p>
+                  <h2 className="font-display text-2xl text-[#171513] mt-0.5">Trinetra Trends</h2>
+                  <p className="text-xs text-[#645D54] mt-1 leading-relaxed">
+                    {cms.paymentGatewayNote ||
+                      'Scan with Google Pay, PhonePe, Paytm, or BHIM. The exact bill including ₹49 delivery charges is pre-filled.'}
+                  </p>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#FAF9F6] border border-[#E5DFD3]">
+                    <div className="text-left min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-[#645D54]">UPI Number</p>
+                      <p className="font-mono text-sm font-semibold text-[#171513] tabular-nums">{upiPhone}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(upiPhone, 'phone')}
+                      className="px-2.5 py-1.5 border border-[#E5DFD3] bg-white text-[#171513] hover:border-[#6E1D27] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      {copiedKey === 'phone' ? <Check className="w-3.5 h-3.5 text-[#1D5B47]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedKey === 'phone' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#FAF9F6] border border-[#E5DFD3]">
+                    <div className="text-left min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-[#645D54]">UPI ID</p>
+                      <p className="font-mono text-xs font-medium text-[#171513] truncate">{upiId}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(upiId, 'id')}
+                      className="px-2.5 py-1.5 border border-[#E5DFD3] bg-white text-[#171513] hover:border-[#6E1D27] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      {copiedKey === 'id' ? <Check className="w-3.5 h-3.5 text-[#1D5B47]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedKey === 'id' ? 'Copied' : 'Copy'}</span>
+                    </button>
                   </div>
                 </div>
-              );
-            })}
+
+                <a
+                  href={upiUri}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 border border-[#171513] text-[#171513] text-xs font-medium hover:bg-[#171513] hover:text-white transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open in UPI App ({formatINR(cartTotal)})</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="pt-5 border-t border-[#E5DFD3] space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#171513] mb-1.5">
+                  Payment App Name *
+                </label>
+                <select
+                  required
+                  value={paymentApp}
+                  onChange={(e) => {
+                    setPaymentApp(e.target.value);
+                    if (paymentError) setPaymentError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
+                >
+                  <option value="">Select the app used for payment</option>
+                  <option value="Google Pay">Google Pay</option>
+                  <option value="PhonePe">PhonePe</option>
+                  <option value="Paytm">Paytm</option>
+                  <option value="BHIM UPI">BHIM UPI</option>
+                  <option value="Amazon Pay">Amazon Pay</option>
+                  <option value="CRED">CRED</option>
+                  <option value="Other">Other UPI App</option>
+                </select>
+              </div>
+
+              {paymentApp === 'Other' && (
+                <div>
+                  <label className="block text-xs font-medium text-[#171513] mb-1.5">
+                    Specify Payment App Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={otherAppName}
+                    onChange={(e) => {
+                      setOtherAppName(e.target.value);
+                      if (paymentError) setPaymentError('');
+                    }}
+                    placeholder="Enter UPI app name"
+                    className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-[#171513] mb-1.5">
+                  UPI Transaction / UTR Reference Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={utrRef}
+                  onChange={(e) => {
+                    setUtrRef(e.target.value);
+                    if (paymentError) setPaymentError('');
+                  }}
+                  placeholder="e.g. 435912345678"
+                  className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
+                />
+              </div>
+
+              {paymentError && (
+                <p className="text-xs text-[#6E1D27] font-medium">{paymentError}</p>
+              )}
+
+              <p className="text-[11px] text-[#645D54]">
+                After completing payment, click Confirm Order below. You may also share your screenshot on Instagram DM ({cms.instagramHandle}) or WhatsApp ({cms.contactPhone}).
+              </p>
+            </div>
           </div>
 
           <button
@@ -268,14 +408,14 @@ export const PaymentPage: React.FC = () => {
               ? 'Sign in to Confirm Order'
               : placing
               ? 'Confirming Order...'
-              : `Confirm Order · ${formatINR(cartTotal)}`}
+              : `Confirm Order After Paying · ${formatINR(cartTotal)}`}
           </button>
         </div>
 
         {/* Summary */}
         <aside className="lg:col-span-5">
           <div className="bg-white border border-[#E5DFD3] p-6 space-y-4">
-            <h2 className="font-display text-2xl text-[#171513]">Payment Summary</h2>
+            <h2 className="font-display text-2xl text-[#171513]">Bill Summary</h2>
             <div className="text-xs text-[#645D54] space-y-1 pb-4 border-b border-[#E5DFD3]">
               <p className="font-medium text-[#171513]">{checkoutDraft.customerName || 'Delivery details pending'}</p>
               <p>{checkoutDraft.shippingAddress}</p>
@@ -290,12 +430,12 @@ export const PaymentPage: React.FC = () => {
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-[#6E1D27]">
-                  <span>Discount</span>
+                  <span>Discount{appliedPromo?.code ? ` (${appliedPromo.code})` : ''}</span>
                   <span className="tabular-nums">−{formatINR(discountAmount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-[#645D54]">
-                <span>Shipping</span>
+                <span>Delivery Charges</span>
                 <span className="tabular-nums">{shippingFee === 0 ? 'Free' : formatINR(shippingFee)}</span>
               </div>
               <div className="flex justify-between text-[#645D54]">
@@ -303,7 +443,7 @@ export const PaymentPage: React.FC = () => {
                 <span className="tabular-nums">{formatINR(taxAmount)}</span>
               </div>
               <div className="flex justify-between font-semibold text-base text-[#171513] pt-3 border-t border-[#E5DFD3]">
-                <span>Total</span>
+                <span>Total Payable (UPI)</span>
                 <span className="tabular-nums">{formatINR(cartTotal)}</span>
               </div>
             </div>
