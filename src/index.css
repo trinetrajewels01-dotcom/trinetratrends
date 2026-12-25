@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-cursive: "Great Vibes", cursive;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ivory: #FAF9F6;
+  --color-stone-surface: #F2EFE9;
+  --color-hairline: #E5DFD3;
+  --color-obsidian: #171513;
+  --color-muted-ink: #645D54;
+  --color-sindoor: #6E1D27;
+  --color-sindoor-hover: #58161E;
+  --color-antique-gold: #9E7C43;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-ivory);
+    color: var(--color-obsidian);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-cursive {
+    font-family: var(--font-cursive);
+  }
+
+  button, a, select, input, textarea {
+    outline-color: var(--color-sindoor);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-sindoor);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Smooth subtle Ken Burns slow scale for active hero image */
+@keyframes heroSlowZoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+.hero-zoom {
+  animation: heroSlowZoom 8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-zoom {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom hairline scrollbars for drawers */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D6CEBE;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B9AE9A;
+}
