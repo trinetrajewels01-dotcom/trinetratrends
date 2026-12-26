@@ -97,7 +97,15 @@ const WISHLIST_STORAGE_KEY = 'trinetra_trends_wishlist_v1';
 const CHECKOUT_DRAFT_KEY = 'trinetra_trends_checkout_draft_v1';
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [route, setRoute] = useState<AppRoute>({ name: 'home' });
+  const [route, setRoute] = useState<AppRoute>(() => {
+    if (typeof window !== 'undefined') {
+      const productId = new URLSearchParams(window.location.search).get('product')?.trim();
+      if (productId) {
+        return { name: 'product', id: productId };
+      }
+    }
+    return { name: 'home' };
+  });
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -165,6 +173,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRoute(next);
     setSearchOpen(false);
     setCartOpen(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (next.name === 'product' && next.id) {
+        url.searchParams.set('product', next.id);
+      } else {
+        url.searchParams.delete('product');
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 

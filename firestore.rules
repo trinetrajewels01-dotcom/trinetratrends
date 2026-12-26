@@ -277,6 +277,16 @@ service cloud.firestore {
         && (!('pendingPayout' in data) || (data.pendingPayout is number && data.pendingPayout >= 0));
     }
 
+    function isValidGoogleSheetsConfig(data) {
+      return data.keys().hasAll(['spreadsheetId', 'spreadsheetUrl', 'sheetName', 'updatedAt'])
+        && data.keys().hasOnly(['spreadsheetId', 'spreadsheetUrl', 'sheetName', 'storeBaseUrl', 'lastSyncedAt', 'updatedAt'])
+        && data.spreadsheetId is string && data.spreadsheetId.size() >= 10 && data.spreadsheetId.size() <= 160
+        && data.spreadsheetUrl is string && data.spreadsheetUrl.size() >= 20 && data.spreadsheetUrl.size() <= 400
+        && data.sheetName is string && data.sheetName.size() >= 1 && data.sheetName.size() <= 120
+        && (!('storeBaseUrl' in data) || (data.storeBaseUrl is string && data.storeBaseUrl.size() <= 300))
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64));
+    }
+
     // 1. Products Catalog
     match /products/{productId} {
       allow get: if isValidId(productId) && (isAdmin() || (resource != null && resource.data.status == 'active'));
@@ -440,6 +450,15 @@ service cloud.firestore {
       allow get: if isValidId(docId);
       allow list: if isAdmin();
       allow create, update, delete: if isAdmin() && isValidId(docId);
+    }
+
+    // 13. Admin-Only External Integrations (e.g. Google Sheets link)
+    match /integrations/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(docId) && isValidGoogleSheetsConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(docId);
     }
   }
 }

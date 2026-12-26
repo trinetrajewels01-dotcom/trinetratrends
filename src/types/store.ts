@@ -291,6 +291,15 @@ export interface Vendor {
   updatedAt?: unknown;
 }
 
+export interface GoogleSheetsConfig {
+  spreadsheetId: string;
+  spreadsheetUrl: string;
+  sheetName: string;
+  storeBaseUrl?: string;
+  lastSyncedAt?: string;
+  updatedAt?: unknown;
+}
+
 export type AppRoute =
   | { name: 'home' }
   | { name: 'products'; category?: string; collection?: string; search?: string }

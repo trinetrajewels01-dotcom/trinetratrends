@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Printer, Trash2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, FileSpreadsheet, Printer, Trash2 } from 'lucide-react';
+import {
+  GoogleSheetsOrderSyncPanel,
+  type PendingSheetAction,
+} from '../../components/GoogleSheetsOrderSyncPanel';
 import {
   createPurchaseOrder,
   deleteReview,
@@ -11,6 +15,7 @@ import {
 } from '../../firebase/storeService';
 import type {
   Enquiry,
+  GoogleSheetsConfig,
   Order,
   OrderStatus,
   PaymentStatus,
@@ -220,6 +225,29 @@ export const AdminOrdersTab: React.FC<{
     paymentStatusNote: '',
     courierName: '',
   });
+  const [sheetConfig, setSheetConfig] = useState<GoogleSheetsConfig | null>(null);
+  const [sheetHasToken, setSheetHasToken] = useState(false);
+  const [pendingSheetAction, setPendingSheetAction] = useState<PendingSheetAction | null>(null);
+
+  const handleSheetConfigChange = React.useCallback((cfg: GoogleSheetsConfig | null, hasTok: boolean) => {
+    setSheetConfig(cfg);
+    setSheetHasToken(hasTok);
+  }, []);
+
+  const promptOrderSync = (updatedOrder: Order, reason: string) => {
+    if (!sheetConfig) return;
+    if (!sheetHasToken) {
+      showToast('Saved. Sign in with Google in the Sheets panel above to sync this order.');
+      return;
+    }
+    setPendingSheetAction({
+      kind: 'sync_single',
+      title: `Update ${updatedOrder.orderNumber} in Google Sheet?`,
+      description: `${reason}. Confirm to add or update this order's row (with full details and product links) in "${sheetConfig.sheetName}".`,
+      confirmLabel: 'Update Google Sheet',
+      ordersToSync: [updatedOrder],
+    });
+  };
 
   const openEditor = (o: Order) => {
     setExpandedOrderId(o.id);
@@ -259,6 +287,7 @@ export const AdminOrdersTab: React.FC<{
       await updateOrderAdmin(o.id, updates);
       await reloadAll();
       showToast(`Saved refund & payment details for ${o.orderNumber}.`);
+      promptOrderSync({ ...o, ...updates }, 'Refund & order details were saved');
     } catch {
       showToast('Could not save order details. Please try again.');
     } finally {
@@ -272,12 +301,17 @@ export const AdminOrdersTab: React.FC<{
       o.status === 'order_received' ||
       o.status === 'payment_under_review' ||
       o.status === 'payment_not_received';
+    const nextStatus = shouldAdvanceStatus ? 'payment_confirmed' : o.status;
     await updateOrderAdmin(o.id, {
       paymentStatus: 'payment_confirmed',
-      status: shouldAdvanceStatus ? 'payment_confirmed' : o.status,
+      status: nextStatus,
     });
     await reloadAll();
     showToast(`Payment confirmed for ${o.orderNumber}.`);
+    promptOrderSync(
+      { ...o, paymentStatus: 'payment_confirmed', status: nextStatus },
+      'Payment has been confirmed',
+    );
   };
 
   const filtered = orders.filter((o) => {
@@ -294,6 +328,14 @@ export const AdminOrdersTab: React.FC<{
 
   return (
     <div className="space-y-4">
+      <GoogleSheetsOrderSyncPanel
+        orders={orders}
+        showToast={showToast}
+        externalPendingAction={pendingSheetAction}
+        onClearExternalAction={() => setPendingSheetAction(null)}
+        onConfigChange={handleSheetConfigChange}
+      />
+
       <div className="flex flex-wrap items-center gap-3">
         <input
           type="search"
@@ -397,6 +439,11 @@ export const AdminOrdersTab: React.FC<{
                             showToast(`Payment status updated to ${getPaymentStatusLabel(nextPay)}.`);
                             if (nextPay === 'partial_payment_refunded' || nextPay === 'refunded') {
                               openEditor(o);
+                            } else {
+                              promptOrderSync(
+                                { ...o, paymentStatus: nextPay },
+                                `Payment status updated to ${getPaymentStatusLabel(nextPay)}`,
+                              );
                             }
                           }}
                           className="px-2 py-1 border border-[#E5DFD3] bg-white text-[11px]"
@@ -425,11 +472,14 @@ export const AdminOrdersTab: React.FC<{
                         placeholder="AWB #"
                         onBlur={async (e) => {
                           if (e.target.value !== (o.trackingNumber || '')) {
+                            const trackingNumber = e.target.value.trim().slice(0, 80);
+                            const courierName = o.courierName || 'Delhivery';
                             await updateOrderAdmin(o.id, {
-                              trackingNumber: e.target.value.trim().slice(0, 80),
-                              courierName: o.courierName || 'Delhivery',
+                              trackingNumber,
+                              courierName,
                             });
                             showToast('Tracking updated.');
+                            promptOrderSync({ ...o, trackingNumber, courierName }, 'Tracking number updated');
                           }
                         }}
                         className="w-28 px-2 py-1 border border-[#E5DFD3] font-mono text-[11px]"
@@ -450,6 +500,11 @@ export const AdminOrdersTab: React.FC<{
                           showToast(`Order ${o.orderNumber} updated to ${getOrderStatusLabel(next)}.`);
                           if (next === 'partial_payment_refunded' || next === 'order_refunded') {
                             openEditor(o);
+                          } else {
+                            promptOrderSync(
+                              { ...o, status: next, paymentStatus: nextPay },
+                              `Order status updated to ${getOrderStatusLabel(next)}`,
+                            );
                           }
                         }}
                         className="w-full px-2 py-1 border border-[#E5DFD3] bg-white text-[11px]"
@@ -463,14 +518,26 @@ export const AdminOrdersTab: React.FC<{
                           <option value="return_requested">Return Requested</option>
                         )}
                       </select>
-                      <button
-                        type="button"
-                        onClick={() => toggleEditor(o)}
-                        className="inline-flex items-center gap-1 text-[11px] text-[#6E1D27] hover:underline cursor-pointer"
-                      >
-                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        <span>{isExpanded ? 'Hide Refund / Details' : 'Details / Refund'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleEditor(o)}
+                          className="inline-flex items-center gap-1 text-[11px] text-[#6E1D27] hover:underline cursor-pointer"
+                        >
+                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          <span>{isExpanded ? 'Hide Refund / Details' : 'Details / Refund'}</span>
+                        </button>
+                        {sheetConfig && sheetHasToken && (
+                          <button
+                            type="button"
+                            onClick={() => promptOrderSync(o, 'Manual row sync requested')}
+                            className="inline-flex items-center gap-1 text-[11px] text-[#1D5B47] hover:underline cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" />
+                            <span>Sync to Sheet</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
 

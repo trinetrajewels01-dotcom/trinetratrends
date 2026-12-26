@@ -261,6 +261,20 @@
         "seededAt": { "type": "string", "format": "date-time" }
       },
       "required": ["seeded", "seededAt"]
+    },
+    "GoogleSheetsConfig": {
+      "title": "GoogleSheetsConfig",
+      "description": "Admin-only linked Google Sheet metadata for syncing confirmed orders.",
+      "type": "object",
+      "properties": {
+        "spreadsheetId": { "type": "string", "minLength": 10, "maxLength": 160 },
+        "spreadsheetUrl": { "type": "string", "minLength": 20, "maxLength": 400 },
+        "sheetName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "storeBaseUrl": { "type": "string", "maxLength": 300 },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["spreadsheetId", "spreadsheetUrl", "sheetName", "updatedAt"]
     }
   },
   "firestore": {
@@ -311,6 +325,10 @@
     "/seedMeta/{docId}": {
       "schema": { "$ref": "#/entities/SeedMeta" },
       "description": "One-time initial catalog seeding sentinel."
+    },
+    "/integrations/{docId}": {
+      "schema": { "$ref": "#/entities/GoogleSheetsConfig" },
+      "description": "Admin-only linked external integration settings such as Google Sheets."
     }
   }
 }
