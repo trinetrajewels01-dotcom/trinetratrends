@@ -40,9 +40,11 @@ jobs:
           if [ -n "$BP" ]; then
             export VITE_BASE_PATH="${BP%/}/"
           else
-            export VITE_BASE_PATH="./"
+            export VITE_BASE_PATH="/"
           fi
           npm run build
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

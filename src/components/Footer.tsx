@@ -101,10 +101,10 @@ export const Footer: React.FC = () => {
             <p className="tabular-nums">{cms.contactPhone}</p>
           </div>
           <div className="mt-5 pt-4 border-t border-[#2B2622] flex flex-wrap gap-4 text-[11px] text-[#A89E8E]">
-            <a href="/robots.txt" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
+            <a href={`${import.meta.env.BASE_URL}robots.txt`} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
               robots.txt
             </a>
-            <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
+            <a href={`${import.meta.env.BASE_URL}sitemap.xml`} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
               sitemap.xml
             </a>
             {isAdmin && (

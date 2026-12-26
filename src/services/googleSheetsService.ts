@@ -62,10 +62,12 @@ export async function connectGoogleSheets(): Promise<string> {
 
 export function getDefaultStoreBaseUrl(): string {
   if (typeof window === 'undefined') return '';
-  const path = window.location.pathname.endsWith('/')
-    ? window.location.pathname
-    : `${window.location.pathname}/`;
-  return `${window.location.origin}${path}`;
+  const rawBase = (import.meta.env.BASE_URL || '/').trim();
+  const normalizedBase =
+    !rawBase || rawBase === './' || rawBase === '/'
+      ? '/'
+      : `/${rawBase.replace(/^\/+|\/+$/g, '')}/`;
+  return `${window.location.origin}${normalizedBase}`;
 }
 
 export function buildProductUrl(productId: string, baseUrl?: string): string {
