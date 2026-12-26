@@ -42,14 +42,30 @@ export function formatDate(value: unknown): string {
   return '—';
 }
 
-export function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
-  const out: Partial<T> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) {
-      (out as Record<string, unknown>)[k] = v;
-    }
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function stripUndefinedValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedValue(item));
   }
-  return out;
+  if (isPlainObject(value)) {
+    const cleaned: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        cleaned[k] = stripUndefinedValue(v);
+      }
+    }
+    return cleaned;
+  }
+  return value;
+}
+
+export function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return stripUndefinedValue(obj) as Partial<T>;
 }
 
 export function downloadCsv(filename: string, rows: Record<string, unknown>[]): void {

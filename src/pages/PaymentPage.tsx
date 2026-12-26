@@ -181,7 +181,11 @@ export const PaymentPage: React.FC = () => {
       setAuthModalOpen(true);
       return;
     }
-    if (!checkoutDraft.customerName || !checkoutDraft.shippingAddress) {
+    const cleanName = checkoutDraft.customerName.trim();
+    const cleanEmail = (checkoutDraft.customerEmail || user.email || '').trim();
+    const cleanAddress = checkoutDraft.shippingAddress.trim();
+    if (!cleanName || !cleanEmail || cleanAddress.length < 5) {
+      setPaymentError('Please complete your delivery name, email, and full street address (at least 5 characters) before placing the order.');
       navigate({ name: 'checkout' });
       return;
     }
@@ -198,34 +202,49 @@ export const PaymentPage: React.FC = () => {
       const trimmedUtr = utrRef.trim().slice(0, 120);
       const customerNotes = checkoutDraft.specialRequests.trim().slice(0, 600);
 
+      const safeItems = cart.map((c) => {
+        const item: {
+          productId: string;
+          title: string;
+          sku: string;
+          price: number;
+          quantity: number;
+          image: string;
+          variantLabel?: string;
+        } = {
+          productId: c.productId || '',
+          title: (c.title || 'Product').slice(0, 160),
+          sku: (c.sku || '').slice(0, 64),
+          price: Number.isFinite(Number(c.price)) ? Math.max(0, Number(c.price)) : 0,
+          quantity: Math.max(1, Math.round(Number(c.quantity) || 1)),
+          image: c.image || '',
+        };
+        if (c.variantLabel && c.variantLabel.trim()) {
+          item.variantLabel = c.variantLabel.trim().slice(0, 120);
+        }
+        return item;
+      });
+
       const created = await createOrder({
         orderNumber: orderNum,
         invoiceNumber: `INV-${orderNum.replace('TT-', '')}`,
         userId: user.uid,
-        customerName: checkoutDraft.customerName,
-        customerEmail: checkoutDraft.customerEmail || user.email || '',
-        customerPhone: checkoutDraft.customerPhone,
-        shippingAddress: checkoutDraft.shippingAddress,
-        city: checkoutDraft.city,
-        state: checkoutDraft.state,
-        postalCode: checkoutDraft.postalCode,
-        notifyContact: checkoutDraft.notifyContact,
+        customerName: cleanName.slice(0, 120),
+        customerEmail: cleanEmail.slice(0, 180),
+        customerPhone: checkoutDraft.customerPhone.trim().slice(0, 32),
+        shippingAddress: cleanAddress.slice(0, 500),
+        city: checkoutDraft.city.trim().slice(0, 100),
+        state: checkoutDraft.state.trim().slice(0, 100),
+        postalCode: checkoutDraft.postalCode.trim().slice(0, 20),
+        notifyContact: checkoutDraft.notifyContact.trim().slice(0, 160),
         specialRequests: customerNotes,
-        items: cart.map((c) => ({
-          productId: c.productId,
-          title: c.title,
-          sku: c.sku,
-          price: c.price,
-          quantity: c.quantity,
-          image: c.image,
-          variantLabel: c.variantLabel,
-        })),
-        subtotal: cartSubtotal,
-        discountCode: appliedPromo?.code || '',
-        discountAmount,
-        shippingFee,
-        taxAmount,
-        total: cartTotal,
+        items: safeItems,
+        subtotal: Math.max(0, Number(cartSubtotal) || 0),
+        discountCode: (appliedPromo?.code || '').trim().slice(0, 40),
+        discountAmount: Math.max(0, Number(discountAmount) || 0),
+        shippingFee: Math.max(0, Number(shippingFee) || 0),
+        taxAmount: Math.max(0, Number(taxAmount) || 0),
+        total: Math.max(0, Number(cartTotal) || 0),
         paymentMethod: 'upi',
         paymentStatus: 'under_review',
         paymentApp: trimmedApp,
@@ -235,8 +254,25 @@ export const PaymentPage: React.FC = () => {
       setLastOrder(created);
       clearCart();
       showToast(`Order ${created.orderNumber} submitted — payment under review.`);
-    } catch {
-      showToast('Unable to place order right now. Please try again.');
+    } catch (err) {
+      console.error('Order submission failed:', err);
+      let friendly = 'Unable to place order right now. Please check your delivery details and try again.';
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          if (parsed.error?.toLowerCase().includes('permission')) {
+            friendly = 'Order could not be saved due to account verification or address format. Please sign out, sign in with a verified Google account, and check that your street address is at least 5 characters.';
+          } else if (parsed.error) {
+            friendly = `Order could not be saved: ${parsed.error}`;
+          }
+        } catch {
+          if (err.message.toLowerCase().includes('sign in')) {
+            friendly = err.message;
+          }
+        }
+      }
+      setPaymentError(friendly);
+      showToast(friendly);
     } finally {
       setPlacing(false);
     }

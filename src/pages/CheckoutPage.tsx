@@ -63,6 +63,10 @@ export const CheckoutPage: React.FC = () => {
       setError('Please complete all required fields: name, email, mobile phone, postal code, address, city, and state.');
       return;
     }
+    if (checkoutDraft.shippingAddress.trim().length < 5) {
+      setError('Please enter a complete street address & landmark (at least 5 characters).');
+      return;
+    }
     setError('');
     navigate({ name: 'payment' });
   };
