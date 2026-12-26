@@ -1,12 +1,12 @@
 {
-  "projectId": "analog-analyst-htpdm",
-  "appId": "1:700018231766:web:b3acfaf7550f5133967c77",
-  "apiKey": "AIzaSyDzrNTHfFCxzrwVCd3Yq37dlY8ctkUCTDI",
-  "authDomain": "analog-analyst-htpdm.firebaseapp.com",
-  "storageBucket": "analog-analyst-htpdm.firebasestorage.app",
-  "messagingSenderId": "700018231766",
+  "projectId": "spiritual-aggregator-p4cnq",
+  "appId": "1:830133581305:web:2cf4a54d391ac14ee57928",
+  "apiKey": "AIzaSyDVcxBt-a5rq4EhYs09iwG7cr6_Wk9Le1U",
+  "authDomain": "spiritual-aggregator-p4cnq.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-trinetratrends-6d9c5ad1-a10a-46cd-9cf2-b0b2efd7a924",
+  "storageBucket": "spiritual-aggregator-p4cnq.firebasestorage.app",
+  "messagingSenderId": "830133581305",
   "measurementId": "",
-  "oAuthClientId": "700018231766-71smrsovibj3gj7264qkl56e6bj42h94.apps.googleusercontent.com",
-  "recaptchaSiteKey": "",
-  "firestoreDatabaseId": "ai-studio-7d74faed-c087-4606-a7fe-99fb4bd42922"
+  "oAuthClientId": "830133581305-4l73226fr3f41h09dlfbehfo4igut9hd.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }

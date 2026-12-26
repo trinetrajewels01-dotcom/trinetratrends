@@ -18,9 +18,9 @@ export const CartDrawer: React.FC = () => {
     clearPromo,
     discountAmount,
     shippingFee,
-    taxAmount,
+    shippingQuote,
+    freeDeliveryThreshold,
     cartTotal,
-    cms,
     navigate,
   } = useStore();
 
@@ -49,16 +49,28 @@ export const CartDrawer: React.FC = () => {
           </button>
         </div>
 
-        {/* Flat Delivery Notice */}
-        {cart.length > 0 && (
-          <div className="px-6 py-3 bg-[#F2EFE9] border-b border-[#E5DFD3]">
-            <p className="text-xs text-[#171513]">
-              {shippingFee === 0
-                ? 'Free delivery promo applied to your order.'
-                : `Flat ${formatINR(cms.standardShippingFee)} delivery charge applies · UPI payment only at checkout.`}
-            </p>
-          </div>
-        )}
+        {/* Free Delivery Progress Notice */}
+        {cart.length > 0 && (() => {
+          const effectiveSubtotal = Math.max(0, cartSubtotal - discountAmount);
+          const remaining = Math.max(0, freeDeliveryThreshold - effectiveSubtotal);
+          const progress = Math.min(100, Math.round((effectiveSubtotal / freeDeliveryThreshold) * 100));
+          return (
+            <div className="px-6 py-3 bg-[#F2EFE9] border-b border-[#E5DFD3] space-y-1.5">
+              <p className="text-xs text-[#171513]">
+                {shippingQuote.isFree
+                  ? shippingQuote.reason === 'promo'
+                    ? 'Free delivery promo applied to your order!'
+                    : `Congratulations! You unlocked free delivery (₹${freeDeliveryThreshold}+).`
+                  : `Add ${formatINR(remaining)} more for free delivery at ${formatINR(freeDeliveryThreshold)}.`}
+              </p>
+              {!shippingQuote.isFree && (
+                <div className="w-full h-1 bg-[#E5DFD3] overflow-hidden">
+                  <div className="h-full bg-[#6E1D27] transition-all duration-300" style={{ width: `${progress}%` }} />
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Line Items */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -194,12 +206,11 @@ export const CartDrawer: React.FC = () => {
                 </div>
               )}
               <div className="flex justify-between text-[#645D54]">
-                <span>Shipping</span>
+                <span>
+                  Delivery
+                  {!shippingQuote.isFree && shippingQuote.reason === 'estimate' ? ' (est.)' : ''}
+                </span>
                 <span className="tabular-nums">{shippingFee === 0 ? 'Free' : formatINR(shippingFee)}</span>
-              </div>
-              <div className="flex justify-between text-[#645D54]">
-                <span>Estimated GST ({cms.taxRatePercent}%)</span>
-                <span className="tabular-nums">{formatINR(taxAmount)}</span>
               </div>
               <div className="flex justify-between font-semibold text-[#171513] pt-2 border-t border-[#E5DFD3] text-base">
                 <span>Total</span>

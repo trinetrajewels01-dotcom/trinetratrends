@@ -286,12 +286,14 @@ export const AdminCmsSettingsTab: React.FC<{
           <textarea rows={2} value={draft.seoDescription} onChange={(e) => setDraft({ ...draft, seoDescription: e.target.value })} className="w-full px-3 py-2 border border-[#E5DFD3]" />
         </div>
         <div>
-          <label className="block font-medium mb-1">Flat Delivery Charge (₹)</label>
+          <label className="block font-medium mb-1">Fallback Delivery Charge (₹)</label>
           <input type="number" value={draft.standardShippingFee} onChange={(e) => setDraft({ ...draft, standardShippingFee: Number(e.target.value) })} className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
+          <p className="text-[11px] text-[#645D54] mt-1">Dynamic rates calculate from Sri Ganganagar (Jaipur ₹49, Ahmedabad ₹89).</p>
         </div>
         <div>
-          <label className="block font-medium mb-1">GST / Tax Rate (%)</label>
-          <input type="number" value={draft.taxRatePercent} onChange={(e) => setDraft({ ...draft, taxRatePercent: Number(e.target.value) })} className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
+          <label className="block font-medium mb-1">Free Delivery Threshold (₹)</label>
+          <input type="number" value={draft.shippingFreeThreshold} onChange={(e) => setDraft({ ...draft, shippingFreeThreshold: Number(e.target.value) })} className="w-full px-3 py-2 border border-[#E5DFD3] tabular-nums" />
+          <p className="text-[11px] text-[#645D54] mt-1">Orders at or above this amount ship free.</p>
         </div>
         <div>
           <label className="block font-medium mb-1">UPI Mobile Number</label>

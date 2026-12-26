@@ -70,9 +70,9 @@ export function getDefaultStoreBaseUrl(): string {
 
 export function buildProductUrl(productId: string, baseUrl?: string): string {
   const rawBase = (baseUrl || getDefaultStoreBaseUrl()).trim();
-  if (!rawBase) return `?product=${encodeURIComponent(productId)}`;
-  const cleanBase = rawBase.replace(/\/+$/, '/');
-  return `${cleanBase}?product=${encodeURIComponent(productId)}`;
+  if (!rawBase) return `/product/${encodeURIComponent(productId)}`;
+  const cleanBase = rawBase.replace(/\/+$/, '');
+  return `${cleanBase}/product/${encodeURIComponent(productId)}`;
 }
 
 export function extractSpreadsheetId(input: string): string | null {
@@ -107,7 +107,6 @@ export const ORDER_SHEET_HEADERS = [
   'Discount Code',
   'Discount Amount (INR)',
   'Delivery Charge (INR)',
-  'GST / Tax (INR)',
   'Order Total (INR)',
   'Refunded Amount (INR)',
   'Refund Transaction Details',
@@ -155,7 +154,6 @@ export function orderToSheetRow(order: Order, storeBaseUrl?: string): (string | 
     order.discountCode || '',
     order.discountAmount ?? 0,
     order.shippingFee ?? 0,
-    order.taxAmount ?? 0,
     order.total ?? 0,
     order.refundedAmount ?? 0,
     order.refundTransactionDetails || '',
@@ -243,7 +241,7 @@ export async function ensureHeaderRow(
   sheetId: number,
   token: string,
 ): Promise<void> {
-  const range = encodeURIComponent(`${quoteSheetName(sheetName)}!A1:AE1`);
+  const range = encodeURIComponent(`${quoteSheetName(sheetName)}!A1:AD1`);
   const existing = await sheetsFetch<{ values?: string[][] }>(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}`,
     token,
@@ -257,7 +255,7 @@ export async function ensureHeaderRow(
     {
       method: 'PUT',
       body: JSON.stringify({
-        range: `${quoteSheetName(sheetName)}!A1:AE1`,
+        range: `${quoteSheetName(sheetName)}!A1:AD1`,
         majorDimension: 'ROWS',
         values: [Array.from(ORDER_SHEET_HEADERS)],
       }),
@@ -366,7 +364,7 @@ export async function syncOrdersToSheet(
     const existingRow = existingRowByOrderNum.get(key);
     if (existingRow) {
       updates.push({
-        range: `${quoteSheetName(sheetName)}!A${existingRow}:AE${existingRow}`,
+        range: `${quoteSheetName(sheetName)}!A${existingRow}:AD${existingRow}`,
         values: [rowValues],
       });
     } else {
@@ -389,7 +387,7 @@ export async function syncOrdersToSheet(
   }
 
   if (appends.length > 0) {
-    const appendRange = encodeURIComponent(`${quoteSheetName(sheetName)}!A:AE`);
+    const appendRange = encodeURIComponent(`${quoteSheetName(sheetName)}!A:AD`);
     await sheetsFetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(config.spreadsheetId)}/values/${appendRange}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
       token,

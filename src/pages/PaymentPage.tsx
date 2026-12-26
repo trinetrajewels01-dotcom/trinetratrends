@@ -5,10 +5,16 @@ import { useStore } from '../context/StoreContext';
 import { createOrder } from '../firebase/storeService';
 import { formatINR, generateOrderNumber } from '../utils/format';
 import {
+  formatIndianPhone,
+  isValidIndianPhoneDigits,
+  isValidIndianPincode,
+} from '../utils/indiaLocation';
+import {
   getOrderStatusLabel,
   getPaymentStatusLabel,
   getPaymentStatusTone,
 } from '../utils/orderStatus';
+import { getUpiAppRule, validateUpiReference } from '../utils/upiValidation';
 
 export const PaymentPage: React.FC = () => {
   const {
@@ -17,7 +23,8 @@ export const PaymentPage: React.FC = () => {
     discountAmount,
     appliedPromo,
     shippingFee,
-    taxAmount,
+    shippingQuote,
+    freeDeliveryThreshold,
     cartTotal,
     checkoutDraft,
     cms,
@@ -40,6 +47,11 @@ export const PaymentPage: React.FC = () => {
   const upiPhone = (cms.upiPhone || '9274744636').trim();
   const upiId = (cms.upiId || '9274744636@ptyes').trim();
   const payableAmount = useMemo(() => Number(cartTotal.toFixed(2)), [cartTotal]);
+  const activeRule = useMemo(() => getUpiAppRule(paymentApp || 'Other'), [paymentApp]);
+  const utrCheck = useMemo(
+    () => (paymentApp && utrRef.trim() ? validateUpiReference(paymentApp, utrRef) : null),
+    [paymentApp, utrRef],
+  );
 
   const upiUri = useMemo(() => {
     const params = new URLSearchParams({
@@ -133,13 +145,6 @@ export const PaymentPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => navigate({ name: 'track-order', orderNumber: lastOrder.orderNumber })}
-              className="px-6 py-2.5 border border-[#171513] text-[#171513] text-sm font-medium hover:bg-[#171513] hover:text-white cursor-pointer"
-            >
-              Track Order
-            </button>
-            <button
-              type="button"
               onClick={() => window.print()}
               className="px-6 py-2.5 border border-[#E5DFD3] text-[#171513] text-sm font-medium hover:border-[#171513] cursor-pointer"
             >
@@ -184,23 +189,42 @@ export const PaymentPage: React.FC = () => {
     const cleanName = checkoutDraft.customerName.trim();
     const cleanEmail = (checkoutDraft.customerEmail || user.email || '').trim();
     const cleanAddress = checkoutDraft.shippingAddress.trim();
-    if (!cleanName || !cleanEmail || cleanAddress.length < 5) {
-      setPaymentError('Please complete your delivery name, email, and full street address (at least 5 characters) before placing the order.');
+    if (
+      !cleanName ||
+      !cleanEmail ||
+      cleanAddress.length < 5 ||
+      !isValidIndianPhoneDigits(checkoutDraft.customerPhone) ||
+      !isValidIndianPincode(checkoutDraft.postalCode)
+    ) {
+      setPaymentError('Please complete your valid Indian delivery address, 10-digit phone (+91), and 6-digit pincode before placing the order.');
       navigate({ name: 'checkout' });
       return;
     }
+
     const resolvedAppName = paymentApp === 'Other' ? otherAppName.trim() : paymentApp.trim();
-    if (!resolvedAppName || !utrRef.trim()) {
-      setPaymentError('Please select the payment app name and enter your UPI transaction / UTR number before confirming your order.');
+    if (!paymentApp || !resolvedAppName) {
+      setPaymentError('Please select the payment app name used for payment.');
       return;
     }
+
+    const refValidation = validateUpiReference(paymentApp, utrRef);
+    if (!refValidation.valid) {
+      setPaymentError(refValidation.message || 'Please enter a valid UPI transaction / UTR reference number.');
+      return;
+    }
+
     setPaymentError('');
     setPlacing(true);
     try {
       const orderNum = generateOrderNumber();
       const trimmedApp = resolvedAppName.slice(0, 80);
-      const trimmedUtr = utrRef.trim().slice(0, 120);
+      const trimmedUtr = utrRef.trim().toUpperCase().slice(0, 120);
       const customerNotes = checkoutDraft.specialRequests.trim().slice(0, 600);
+      const cityWithDistrict =
+        checkoutDraft.district &&
+        checkoutDraft.district.trim().toLowerCase() !== checkoutDraft.city.trim().toLowerCase()
+          ? `${checkoutDraft.city.trim()} (${checkoutDraft.district.trim()})`
+          : checkoutDraft.city.trim();
 
       const safeItems = cart.map((c) => {
         const item: {
@@ -231,9 +255,9 @@ export const PaymentPage: React.FC = () => {
         userId: user.uid,
         customerName: cleanName.slice(0, 120),
         customerEmail: cleanEmail.slice(0, 180),
-        customerPhone: checkoutDraft.customerPhone.trim().slice(0, 32),
+        customerPhone: formatIndianPhone(checkoutDraft.customerPhone).slice(0, 32),
         shippingAddress: cleanAddress.slice(0, 500),
-        city: checkoutDraft.city.trim().slice(0, 100),
+        city: cityWithDistrict.slice(0, 100),
         state: checkoutDraft.state.trim().slice(0, 100),
         postalCode: checkoutDraft.postalCode.trim().slice(0, 20),
         notifyContact: checkoutDraft.notifyContact.trim().slice(0, 160),
@@ -243,7 +267,7 @@ export const PaymentPage: React.FC = () => {
         discountCode: (appliedPromo?.code || '').trim().slice(0, 40),
         discountAmount: Math.max(0, Number(discountAmount) || 0),
         shippingFee: Math.max(0, Number(shippingFee) || 0),
-        taxAmount: Math.max(0, Number(taxAmount) || 0),
+        taxAmount: 0,
         total: Math.max(0, Number(cartTotal) || 0),
         paymentMethod: 'upi',
         paymentStatus: 'under_review',
@@ -317,7 +341,7 @@ export const PaymentPage: React.FC = () => {
                   <h2 className="font-display text-2xl text-[#171513] mt-0.5">Trinetra Trends</h2>
                   <p className="text-xs text-[#645D54] mt-1 leading-relaxed">
                     {cms.paymentGatewayNote ||
-                      'Scan with Google Pay, PhonePe, Paytm, or BHIM. The exact bill including ₹49 delivery charges is pre-filled.'}
+                      'Scan with Google Pay, PhonePe, Paytm, or BHIM. Free delivery on orders of ₹999 or more.'}
                   </p>
                 </div>
 
@@ -372,7 +396,14 @@ export const PaymentPage: React.FC = () => {
                   required
                   value={paymentApp}
                   onChange={(e) => {
-                    setPaymentApp(e.target.value);
+                    const nextApp = e.target.value;
+                    setPaymentApp(nextApp);
+                    if (nextApp) {
+                      const nextRule = getUpiAppRule(nextApp);
+                      setUtrRef((curr) => nextRule.sanitize(curr));
+                    } else {
+                      setUtrRef('');
+                    }
                     if (paymentError) setPaymentError('');
                   }}
                   className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
@@ -408,20 +439,48 @@ export const PaymentPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-[#171513] mb-1.5">
-                  UPI Transaction / UTR Reference Number *
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-medium text-[#171513]">
+                    UPI Transaction / UTR Reference Number *
+                  </label>
+                  {paymentApp && (
+                    <span className="text-[11px] font-mono text-[#645D54] tabular-nums">
+                      {utrRef.length}/{activeRule.maxLength}
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   required
+                  disabled={!paymentApp}
+                  inputMode={activeRule.inputMode}
+                  maxLength={activeRule.maxLength}
                   value={utrRef}
                   onChange={(e) => {
-                    setUtrRef(e.target.value);
+                    const sanitized = activeRule.sanitize(e.target.value);
+                    setUtrRef(sanitized);
                     if (paymentError) setPaymentError('');
                   }}
-                  placeholder="e.g. 435912345678"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
+                  placeholder={paymentApp ? activeRule.placeholder : 'Select a UPI app above first'}
+                  className="w-full px-3.5 py-2.5 text-sm font-mono border border-[#E5DFD3] bg-[#FAF9F6] disabled:bg-[#F2EFE9] disabled:text-[#968E83] focus:border-[#6E1D27] focus:outline-none"
                 />
+                {paymentApp && (
+                  <p
+                    className={`text-[11px] mt-1 ${
+                      utrCheck && !utrCheck.valid
+                        ? 'text-[#6E1D27]'
+                        : utrCheck?.valid
+                        ? 'text-[#1D5B47]'
+                        : 'text-[#645D54]'
+                    }`}
+                  >
+                    {utrCheck
+                      ? utrCheck.valid
+                        ? `Valid ${activeRule.label} reference format.`
+                        : utrCheck.message
+                      : activeRule.hint}
+                  </p>
+                )}
               </div>
 
               {paymentError && (
@@ -455,8 +514,19 @@ export const PaymentPage: React.FC = () => {
             <div className="text-xs text-[#645D54] space-y-1 pb-4 border-b border-[#E5DFD3]">
               <p className="font-medium text-[#171513]">{checkoutDraft.customerName || 'Delivery details pending'}</p>
               <p>{checkoutDraft.shippingAddress}</p>
-              <p>{[checkoutDraft.city, checkoutDraft.state, checkoutDraft.postalCode].filter(Boolean).join(', ')}</p>
-              <p>{checkoutDraft.customerPhone}</p>
+              <p>
+                {[
+                  checkoutDraft.city,
+                  checkoutDraft.district && checkoutDraft.district !== checkoutDraft.city
+                    ? `${checkoutDraft.district} Dist.`
+                    : '',
+                  checkoutDraft.state,
+                  checkoutDraft.postalCode,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </p>
+              <p>{formatIndianPhone(checkoutDraft.customerPhone)}</p>
             </div>
 
             <div className="space-y-2 text-sm">
@@ -470,13 +540,20 @@ export const PaymentPage: React.FC = () => {
                   <span className="tabular-nums">−{formatINR(discountAmount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#645D54]">
-                <span>Delivery Charges</span>
-                <span className="tabular-nums">{shippingFee === 0 ? 'Free' : formatINR(shippingFee)}</span>
-              </div>
-              <div className="flex justify-between text-[#645D54]">
-                <span>GST ({cms.taxRatePercent}%)</span>
-                <span className="tabular-nums">{formatINR(taxAmount)}</span>
+              <div className="space-y-0.5">
+                <div className="flex justify-between text-[#645D54]">
+                  <span>Delivery Charges</span>
+                  <span className="tabular-nums">{shippingFee === 0 ? 'Free' : formatINR(shippingFee)}</span>
+                </div>
+                <p className="text-[11px] text-[#968E83]">
+                  {shippingQuote.isFree
+                    ? shippingQuote.reason === 'promo'
+                      ? 'Free delivery promo applied.'
+                      : `Free delivery unlocked on orders of ${formatINR(freeDeliveryThreshold)}+`
+                    : shippingQuote.reason === 'distance' && shippingQuote.distanceKm !== null
+                    ? `${shippingQuote.originLabel} → ${shippingQuote.destinationLabel} (~${shippingQuote.distanceKm} km)`
+                    : `Calculated from ${shippingQuote.originLabel}`}
+                </p>
               </div>
               <div className="flex justify-between font-semibold text-base text-[#171513] pt-3 border-t border-[#E5DFD3]">
                 <span>Total Payable (UPI)</span>

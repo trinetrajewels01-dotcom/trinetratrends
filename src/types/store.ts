@@ -307,7 +307,6 @@ export type AppRoute =
   | { name: 'checkout' }
   | { name: 'payment' }
   | { name: 'account'; tab?: 'profile' | 'orders' | 'wishlist' | 'preferences' }
-  | { name: 'track-order'; orderNumber?: string }
   | { name: 'contact' }
   | { name: 'terms' }
   | { name: 'refund-policy' }

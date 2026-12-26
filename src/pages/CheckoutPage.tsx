@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
-import { ArrowRight, MapPin } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, Loader2, MapPin } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatINR } from '../utils/format';
+import {
+  extractIndianPhoneDigits,
+  isValidIndianPhoneDigits,
+  isValidIndianPincode,
+  lookupIndianPincode,
+  sanitizeIndianPincode,
+} from '../utils/indiaLocation';
 import { SmartImage } from '../components/SmartImage';
 
 export const CheckoutPage: React.FC = () => {
@@ -10,10 +17,10 @@ export const CheckoutPage: React.FC = () => {
     cartSubtotal,
     discountAmount,
     shippingFee,
-    taxAmount,
+    shippingQuote,
+    freeDeliveryThreshold,
     cartTotal,
     appliedPromo,
-    cms,
     profile,
     checkoutDraft,
     setCheckoutDraft,
@@ -21,6 +28,55 @@ export const CheckoutPage: React.FC = () => {
   } = useStore();
 
   const [error, setError] = useState('');
+  const [pinStatus, setPinStatus] = useState<'idle' | 'loading' | 'resolved' | 'invalid'>('idle');
+  const [pinMessage, setPinMessage] = useState('');
+
+  // Auto-lookup Indian pincode when 6 digits are present
+  useEffect(() => {
+    const clean = sanitizeIndianPincode(checkoutDraft.postalCode);
+    if (clean.length === 0) {
+      setPinStatus('idle');
+      setPinMessage('');
+      return;
+    }
+    if (clean.length < 6) {
+      setPinStatus('idle');
+      setPinMessage('Enter all 6 digits of an Indian pincode.');
+      return;
+    }
+    if (!isValidIndianPincode(clean)) {
+      setPinStatus('invalid');
+      setPinMessage('Only valid Indian pincodes (6 digits, cannot start with 0) are supported.');
+      return;
+    }
+
+    let cancelled = false;
+    setPinStatus('loading');
+    setPinMessage('Looking up district, city & state...');
+
+    void lookupIndianPincode(clean).then((result) => {
+      if (cancelled) return;
+      if (result) {
+        setCheckoutDraft((prev) => ({
+          ...prev,
+          city: result.city,
+          district: result.district,
+          state: result.state,
+        }));
+        setPinStatus('resolved');
+        setPinMessage(
+          `Auto-filled: ${result.city}${result.district && result.district !== result.city ? ` (${result.district} Dist.)` : ''}, ${result.state}`,
+        );
+      } else {
+        setPinStatus('invalid');
+        setPinMessage('Indian pincode not found. Please check and enter a valid 6-digit pincode.');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutDraft.postalCode, setCheckoutDraft]);
 
   if (cart.length === 0) {
     return (
@@ -43,30 +99,39 @@ export const CheckoutPage: React.FC = () => {
       ...prev,
       shippingAddress: street,
       city,
+      district: city,
       state,
-      postalCode,
-      customerPhone: phone || prev.customerPhone,
+      postalCode: sanitizeIndianPincode(postalCode),
+      customerPhone: phone ? extractIndianPhoneDigits(phone) : prev.customerPhone,
     }));
   };
 
   const handleContinue = (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      !checkoutDraft.customerName.trim() ||
-      !checkoutDraft.customerEmail.trim() ||
-      !checkoutDraft.customerPhone.trim() ||
-      !checkoutDraft.postalCode.trim() ||
-      !checkoutDraft.shippingAddress.trim() ||
-      !checkoutDraft.city.trim() ||
-      !checkoutDraft.state.trim()
-    ) {
-      setError('Please complete all required fields: name, email, mobile phone, postal code, address, city, and state.');
+    const phoneDigits = extractIndianPhoneDigits(checkoutDraft.customerPhone);
+    const cleanPin = sanitizeIndianPincode(checkoutDraft.postalCode);
+
+    if (!checkoutDraft.customerName.trim() || !checkoutDraft.customerEmail.trim()) {
+      setError('Please enter your full name and email address.');
+      return;
+    }
+    if (!isValidIndianPhoneDigits(phoneDigits)) {
+      setError('Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.');
+      return;
+    }
+    if (!isValidIndianPincode(cleanPin) || pinStatus === 'invalid') {
+      setError('Please enter a valid 6-digit Indian pincode so we can verify delivery & calculate shipping.');
       return;
     }
     if (checkoutDraft.shippingAddress.trim().length < 5) {
       setError('Please enter a complete street address & landmark (at least 5 characters).');
       return;
     }
+    if (!checkoutDraft.city.trim() || !checkoutDraft.state.trim()) {
+      setError('City and state are required. Please wait for pincode autofill or enter a valid Indian pincode.');
+      return;
+    }
+
     setError('');
     navigate({ name: 'payment' });
   };
@@ -76,7 +141,7 @@ export const CheckoutPage: React.FC = () => {
       <div className="pb-6 border-b border-[#E5DFD3] mb-10 flex items-baseline justify-between">
         <div>
           <p className="text-xs uppercase tracking-widest text-[#9E7C43] mb-1">Step 1 of 2</p>
-          <h1 className="font-display text-4xl text-[#171513]">Express Checkout</h1>
+          <h1 className="font-display text-4xl text-[#171513]">Delivery Address</h1>
         </div>
         <button
           type="button"
@@ -140,27 +205,78 @@ export const CheckoutPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#171513] mb-1.5">Mobile Phone *</label>
-              <input
-                type="tel"
-                required
-                autoComplete="tel"
-                placeholder="+91 98290 00000"
-                value={checkoutDraft.customerPhone}
-                onChange={(e) => setCheckoutDraft((p) => ({ ...p, customerPhone: e.target.value }))}
-                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-white focus:border-[#6E1D27] focus:outline-none"
-              />
+              <label className="block text-xs font-medium text-[#171513] mb-1.5">
+                Mobile Phone (India +91) *
+              </label>
+              <div className="flex border border-[#E5DFD3] bg-white focus-within:border-[#6E1D27]">
+                <span className="inline-flex items-center px-3 bg-[#F2EFE9] border-r border-[#E5DFD3] text-sm font-medium text-[#171513] select-none">
+                  +91
+                </span>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  maxLength={10}
+                  pattern="[6-9][0-9]{9}"
+                  placeholder="9876543210"
+                  value={checkoutDraft.customerPhone}
+                  onChange={(e) =>
+                    setCheckoutDraft((p) => ({
+                      ...p,
+                      customerPhone: extractIndianPhoneDigits(e.target.value),
+                    }))
+                  }
+                  className="flex-1 min-w-0 px-3 py-2.5 text-sm bg-white focus:outline-none tabular-nums"
+                />
+              </div>
+              <p className="text-[11px] text-[#645D54] mt-1">10-digit Indian mobile number only</p>
             </div>
+
             <div>
-              <label className="block text-xs font-medium text-[#171513] mb-1.5">Postal Code *</label>
-              <input
-                type="text"
-                required
-                autoComplete="postal-code"
-                value={checkoutDraft.postalCode}
-                onChange={(e) => setCheckoutDraft((p) => ({ ...p, postalCode: e.target.value }))}
-                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-white focus:border-[#6E1D27] focus:outline-none"
-              />
+              <label className="block text-xs font-medium text-[#171513] mb-1.5">
+                Indian Pincode *
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  maxLength={6}
+                  pattern="[1-9][0-9]{5}"
+                  placeholder="e.g. 302001"
+                  value={checkoutDraft.postalCode}
+                  onChange={(e) =>
+                    setCheckoutDraft((p) => ({
+                      ...p,
+                      postalCode: sanitizeIndianPincode(e.target.value),
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 pr-9 text-sm border border-[#E5DFD3] bg-white focus:border-[#6E1D27] focus:outline-none tabular-nums"
+                />
+                {pinStatus === 'loading' && (
+                  <Loader2 className="w-4 h-4 text-[#9E7C43] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+                )}
+                {pinStatus === 'resolved' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#1D5B47] absolute right-3 top-1/2 -translate-y-1/2" />
+                )}
+              </div>
+              {pinMessage ? (
+                <p
+                  className={`text-[11px] mt-1 ${
+                    pinStatus === 'invalid'
+                      ? 'text-[#6E1D27]'
+                      : pinStatus === 'resolved'
+                      ? 'text-[#1D5B47]'
+                      : 'text-[#645D54]'
+                  }`}
+                >
+                  {pinMessage}
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#645D54] mt-1">We currently deliver within India only</p>
+              )}
             </div>
           </div>
 
@@ -177,16 +293,28 @@ export const CheckoutPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#171513] mb-1.5">City *</label>
+              <label className="block text-xs font-medium text-[#171513] mb-1.5">City / Town *</label>
               <input
                 type="text"
                 required
                 autoComplete="address-level2"
+                placeholder="Auto-filled"
                 value={checkoutDraft.city}
                 onChange={(e) => setCheckoutDraft((p) => ({ ...p, city: e.target.value }))}
-                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-white focus:border-[#6E1D27] focus:outline-none"
+                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#171513] mb-1.5">District *</label>
+              <input
+                type="text"
+                required
+                placeholder="Auto-filled"
+                value={checkoutDraft.district}
+                onChange={(e) => setCheckoutDraft((p) => ({ ...p, district: e.target.value }))}
+                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
               />
             </div>
             <div>
@@ -195,9 +323,10 @@ export const CheckoutPage: React.FC = () => {
                 type="text"
                 required
                 autoComplete="address-level1"
+                placeholder="Auto-filled"
                 value={checkoutDraft.state}
                 onChange={(e) => setCheckoutDraft((p) => ({ ...p, state: e.target.value }))}
-                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-white focus:border-[#6E1D27] focus:outline-none"
+                className="w-full px-3.5 py-2.5 text-sm border border-[#E5DFD3] bg-[#FAF9F6] focus:border-[#6E1D27] focus:outline-none"
               />
             </div>
           </div>
@@ -228,7 +357,7 @@ export const CheckoutPage: React.FC = () => {
             />
           </div>
 
-          {error && <p className="text-xs text-[#6E1D27]">{error}</p>}
+          {error && <p className="text-xs text-[#6E1D27] font-medium">{error}</p>}
 
           <button
             type="submit"
@@ -275,13 +404,20 @@ export const CheckoutPage: React.FC = () => {
                   <span className="tabular-nums">−{formatINR(discountAmount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#645D54]">
-                <span>Shipping</span>
-                <span className="tabular-nums">{shippingFee === 0 ? 'Free' : formatINR(shippingFee)}</span>
-              </div>
-              <div className="flex justify-between text-[#645D54]">
-                <span>Estimated GST ({cms.taxRatePercent}%)</span>
-                <span className="tabular-nums">{formatINR(taxAmount)}</span>
+              <div className="space-y-0.5">
+                <div className="flex justify-between text-[#645D54]">
+                  <span>Delivery Charges</span>
+                  <span className="tabular-nums">{shippingFee === 0 ? 'Free' : formatINR(shippingFee)}</span>
+                </div>
+                <p className="text-[11px] text-[#968E83]">
+                  {shippingQuote.isFree
+                    ? shippingQuote.reason === 'promo'
+                      ? 'Free delivery promo applied.'
+                      : `Free delivery unlocked on orders of ${formatINR(freeDeliveryThreshold)}+`
+                    : shippingQuote.reason === 'distance' && shippingQuote.distanceKm !== null
+                    ? `${shippingQuote.originLabel} → ${shippingQuote.destinationLabel} (~${shippingQuote.distanceKm} km)`
+                    : `Estimated · Enter pincode for distance rate from ${shippingQuote.originLabel}`}
+                </p>
               </div>
               <div className="flex justify-between text-base font-semibold text-[#171513] pt-3 border-t border-[#E5DFD3]">
                 <span>Total Due</span>

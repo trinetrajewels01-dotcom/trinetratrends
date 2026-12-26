@@ -13,7 +13,6 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { PaymentPage } from './pages/PaymentPage';
 import { AccountPage } from './pages/AccountPage';
-import { TrackOrderPage } from './pages/TrackOrderPage';
 import { ContactPage } from './pages/ContactPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { AdminPage } from './pages/admin/AdminPage';
@@ -44,8 +43,6 @@ const AppShell: React.FC = () => {
         return <PaymentPage />;
       case 'account':
         return <AccountPage initialTab={route.tab} />;
-      case 'track-order':
-        return <TrackOrderPage initialOrderNumber={route.orderNumber} />;
       case 'contact':
         return <ContactPage />;
       case 'terms':
@@ -53,7 +50,7 @@ const AppShell: React.FC = () => {
       case 'refund-policy':
         return <PolicyPage kind="refund" />;
       case 'admin':
-        return <AdminPage />;
+        return <AdminPage initialTab={route.tab} />;
       default:
         return <HomePage />;
     }

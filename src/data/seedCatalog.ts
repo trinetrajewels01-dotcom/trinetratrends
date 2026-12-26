@@ -21,7 +21,7 @@ export const CATEGORIES = [
 ] as const;
 
 export const INITIAL_CMS_SETTINGS: CmsSettings = {
-  announcementBarText: 'Flat ₹49 Delivery Across India · UPI Only Checkout · Customised Wedding Thalis',
+  announcementBarText: 'Free delivery at ₹999',
   heroSlides: [
     {
       image: STORE_IMAGES.templeBeadedSet,
@@ -76,14 +76,14 @@ export const INITIAL_CMS_SETTINGS: CmsSettings = {
   seoTitle: 'Trinetra Trends by Falguni Sharma – Jewellery & Wedding Thalis',
   seoDescription:
     'Discover handcrafted Indian jewellery, customised wedding pooja thalis, bridal choodi gift packs, mangalsutras, bracelets, and kundan earrings.',
-  shippingFreeThreshold: 0,
+  shippingFreeThreshold: 999,
   standardShippingFee: 49,
-  taxRatePercent: 3,
+  taxRatePercent: 0,
   paymentCodEnabled: false,
   upiPhone: '9274744636',
   upiId: '9274744636@ptyes',
   paymentGatewayNote:
-    'Scan the UPI QR code below using Google Pay, PhonePe, Paytm, or any UPI app to pay the exact order total (including ₹49 flat delivery charges).',
+    'Scan the UPI QR code below using Google Pay, PhonePe, Paytm, or any UPI app to pay the exact order total. Free delivery on orders of ₹999 or more.',
   instagramHandle: '@trinetratrends',
   instagramDmUrl: 'https://ig.me/m/trinetratrends',
   contactEmail: 'trinetrajewels01@gmail.com',
@@ -95,8 +95,8 @@ Welcome to Trinetra Trends by Falguni Sharma. By accessing our storefront, creat
 2. Handcrafted & Customised Products
 Each wedding thali, choodi gift pack, and jewellery piece is handcrafted by artisans. Slight variations in stone cut, embroidery layout, pearl shape, or antique gold tone reflect genuine craftsmanship and are not considered defects.
 
-3. Pricing, Taxes & Orders
-All prices are displayed in Indian Rupees (INR). Applicable GST and a flat ₹49 delivery charge are itemized during checkout prior to order confirmation.
+3. Pricing & Orders
+All prices are displayed in Indian Rupees (INR). Delivery is free on orders of ₹999 or more; for orders below ₹999, delivery charges are calculated dynamically by distance from Sri Ganganagar, Rajasthan (e.g., Jaipur ₹49, Ahmedabad ₹89).
 
 4. Customisation & Lead Times
 Customised wedding thalis and personalised bridal choodi packs typically require 4–7 business days to craft before dispatch. Please mention wedding dates clearly in the special requests field.

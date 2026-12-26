@@ -1,6 +1,8 @@
 import React from 'react';
 import { Instagram } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { BRAND_LOGO_URL } from '../utils/routing';
+import { resolveAssetUrl } from './SmartImage';
 
 export const Footer: React.FC = () => {
   const { navigate, cms, isAdmin } = useStore();
@@ -10,9 +12,16 @@ export const Footer: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
         {/* Brand */}
         <div className="space-y-4">
-          <div>
-            <p className="font-cursive text-4xl text-[#FAF9F6] leading-none">Trinetra Trends</p>
-            <p className="text-xs text-[#C7BFA9] mt-1 tracking-wide">by Falguni Sharma</p>
+          <div className="flex items-center gap-3.5">
+            <img
+              src={resolveAssetUrl(BRAND_LOGO_URL)}
+              alt="Trinetra Trends logo"
+              className="w-14 h-14 rounded-full object-cover border border-[#C8B288]/60 bg-[#FAF9F6] shrink-0"
+            />
+            <div>
+              <p className="font-cursive text-3xl text-[#FAF9F6] leading-none">Trinetra Trends</p>
+              <p className="text-xs text-[#C7BFA9] mt-1 tracking-wide">by Falguni Sharma</p>
+            </div>
           </div>
           <p className="text-xs text-[#B6AD9D] leading-relaxed max-w-xs">
             Handcrafted bridal jewellery, customised decorated wedding pooja thalis, choodi gift packs, mangalsutras, and heirloom earrings.
@@ -54,11 +63,6 @@ export const Footer: React.FC = () => {
             Customer Care
           </h3>
           <ul className="space-y-2.5 text-xs text-[#CFC7B8]">
-            <li>
-              <button type="button" onClick={() => navigate({ name: 'track-order' })} className="hover:text-white transition-colors cursor-pointer">
-                Track Your Order
-              </button>
-            </li>
             <li>
               <button type="button" onClick={() => navigate({ name: 'account' })} className="hover:text-white transition-colors cursor-pointer">
                 Account &amp; Returns

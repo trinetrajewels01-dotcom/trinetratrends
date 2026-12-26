@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Menu, Search, ShoppingBag, User, X, ChevronDown } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CATEGORIES } from '../data/seedCatalog';
+import { BRAND_LOGO_URL } from '../utils/routing';
+import { resolveAssetUrl } from './SmartImage';
 
 export const Header: React.FC = () => {
   const {
@@ -56,9 +58,16 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate({ name: 'home' })}
-            className="font-display text-2xl sm:text-[26px] font-semibold tracking-tight text-[#171513] hover:text-[#6E1D27] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2.5 group whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Trinetra Trends
+            <img
+              src={resolveAssetUrl(BRAND_LOGO_URL)}
+              alt="Trinetra Trends logo"
+              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/70 bg-[#FAF9F6] shrink-0"
+            />
+            <span className="font-display text-2xl sm:text-[26px] font-semibold tracking-tight text-[#171513] group-hover:text-[#6E1D27] transition-colors">
+              Trinetra Trends
+            </span>
           </button>
         </div>
 
@@ -153,16 +162,6 @@ export const Header: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => navigate({ name: 'track-order' })}
-            className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors cursor-pointer ${
-              isActive('track-order') ? 'text-[#171513] border-[#6E1D27]' : 'border-transparent hover:text-[#171513] hover:border-[#E5DFD3]'
-            }`}
-          >
-            Track Order
-          </button>
-
-          <button
-            type="button"
             onClick={() => navigate({ name: 'contact' })}
             className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors cursor-pointer ${
               isActive('contact') ? 'text-[#171513] border-[#6E1D27]' : 'border-transparent hover:text-[#171513] hover:border-[#E5DFD3]'
@@ -244,10 +243,10 @@ export const Header: React.FC = () => {
             <div className="pt-2 border-t border-[#E5DFD3] flex flex-col space-y-2.5">
               <button
                 type="button"
-                onClick={() => { setMobileMenuOpen(false); navigate({ name: 'track-order' }); }}
+                onClick={() => { setMobileMenuOpen(false); navigate({ name: 'account', tab: 'orders' }); }}
                 className="text-left py-1 cursor-pointer"
               >
-                Track Order
+                My Orders
               </button>
               <button
                 type="button"

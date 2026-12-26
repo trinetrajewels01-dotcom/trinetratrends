@@ -2,13 +2,18 @@ import React, { useState } from 'react';
 import { Instagram, Mail, MapPin, Phone, Send } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { submitEnquiry } from '../firebase/storeService';
+import {
+  extractIndianPhoneDigits,
+  formatIndianPhone,
+  isValidIndianPhoneDigits,
+} from '../utils/indiaLocation';
 
 export const ContactPage: React.FC = () => {
   const { cms, user, profile, setAuthModalOpen, showToast } = useStore();
   const [form, setForm] = useState({
     name: profile?.fullName || '',
     email: user?.email || '',
-    phone: profile?.phone || '',
+    phone: extractIndianPhoneDigits(profile?.phone || ''),
     subject: 'Custom Wedding Thali Enquiry',
     message: '',
     type: 'custom_thali' as 'contact' | 'custom_thali' | 'support',
@@ -22,12 +27,16 @@ export const ContactPage: React.FC = () => {
       setAuthModalOpen(true);
       return;
     }
+    if (form.phone && !isValidIndianPhoneDigits(form.phone)) {
+      showToast('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
     setSubmitting(true);
     try {
       await submitEnquiry({
         name: form.name || profile?.fullName || 'Customer',
         email: form.email || user.email || '',
-        phone: form.phone,
+        phone: form.phone ? formatIndianPhone(form.phone) : '',
         subject: form.subject,
         message: form.message,
         type: form.type,
@@ -147,13 +156,21 @@ export const ContactPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#171513] mb-1">Phone</label>
-                  <input
-                    type="tel"
-                    value={form.phone}
-                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-[#E5DFD3] bg-[#FAF9F6]"
-                  />
+                  <label className="block text-xs font-medium text-[#171513] mb-1">Phone (India +91)</label>
+                  <div className="flex border border-[#E5DFD3] bg-[#FAF9F6] focus-within:border-[#6E1D27]">
+                    <span className="inline-flex items-center px-3 bg-[#F2EFE9] border-r border-[#E5DFD3] text-sm font-medium text-[#171513] select-none">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="9876543210"
+                      value={form.phone}
+                      onChange={(e) => setForm((p) => ({ ...p, phone: extractIndianPhoneDigits(e.target.value) }))}
+                      className="flex-1 min-w-0 px-3 py-2 text-sm bg-[#FAF9F6] focus:outline-none tabular-nums"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#171513] mb-1">Enquiry Type</label>

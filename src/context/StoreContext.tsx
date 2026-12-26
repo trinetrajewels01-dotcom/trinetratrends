@@ -13,6 +13,14 @@ import {
   trackEvent,
   updateUserProfile,
 } from '../firebase/storeService';
+import {
+  calculateDynamicShipping,
+  extractIndianPhoneDigits,
+  FREE_DELIVERY_THRESHOLD,
+  sanitizeIndianPincode,
+  type ShippingQuote,
+} from '../utils/indiaLocation';
+import { getRouteMeta, parseRouteFromLocation, routeToPath } from '../utils/routing';
 import type {
   AppRoute,
   CartItem,
@@ -29,6 +37,7 @@ export interface CheckoutDraft {
   customerPhone: string;
   shippingAddress: string;
   city: string;
+  district: string;
   state: string;
   postalCode: string;
   notifyContact: string;
@@ -71,6 +80,8 @@ interface StoreContextValue {
   clearPromo: () => void;
   discountAmount: number;
   shippingFee: number;
+  shippingQuote: ShippingQuote;
+  freeDeliveryThreshold: number;
   taxAmount: number;
   cartTotal: number;
 
@@ -99,10 +110,7 @@ const CHECKOUT_DRAFT_KEY = 'trinetra_trends_checkout_draft_v1';
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [route, setRoute] = useState<AppRoute>(() => {
     if (typeof window !== 'undefined') {
-      const productId = new URLSearchParams(window.location.search).get('product')?.trim();
-      if (productId) {
-        return { name: 'product', id: productId };
-      }
+      return parseRouteFromLocation(window.location.pathname, window.location.search);
     }
     return { name: 'home' };
   });
@@ -145,7 +153,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft>(() => {
     try {
       const saved = localStorage.getItem(CHECKOUT_DRAFT_KEY);
-      if (saved) return JSON.parse(saved) as CheckoutDraft;
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<CheckoutDraft>;
+        return {
+          customerName: parsed.customerName || '',
+          customerEmail: parsed.customerEmail || '',
+          customerPhone: extractIndianPhoneDigits(parsed.customerPhone || ''),
+          shippingAddress: parsed.shippingAddress || '',
+          city: parsed.city || '',
+          district: parsed.district || '',
+          state: parsed.state || '',
+          postalCode: sanitizeIndianPincode(parsed.postalCode || ''),
+          notifyContact: parsed.notifyContact || '',
+          specialRequests: parsed.specialRequests || '',
+        };
+      }
     } catch {
       // ignore
     }
@@ -155,6 +177,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       customerPhone: '',
       shippingAddress: '',
       city: '',
+      district: '',
       state: '',
       postalCode: '',
       notifyContact: '',
@@ -174,15 +197,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setSearchOpen(false);
     setCartOpen(false);
     if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (next.name === 'product' && next.id) {
-        url.searchParams.set('product', next.id);
-      } else {
-        url.searchParams.delete('product');
+      const nextUrl = routeToPath(next);
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (currentUrl !== nextUrl) {
+        window.history.pushState({}, '', nextUrl);
       }
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Sync browser Back/Forward buttons with app route state
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRouteFromLocation(window.location.pathname, window.location.search));
+      setSearchOpen(false);
+      setCartOpen(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   // Persist cart & draft in localStorage
@@ -221,11 +253,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const [nextCms, nextPromos] = await Promise.all([fetchCmsSettings(), fetchActivePromotions()]);
     setCms(nextCms);
     setPromotions(nextPromos);
-    // Sync SEO meta dynamically
-    if (nextCms.seoTitle) document.title = nextCms.seoTitle;
-    const descMeta = document.querySelector('meta[name="description"]');
-    if (descMeta && nextCms.seoDescription) descMeta.setAttribute('content', nextCms.seoDescription);
   }, []);
+
+  // Dynamically update document title, canonical URL, and OpenGraph/Twitter metadata per route
+  useEffect(() => {
+    const meta = getRouteMeta(route, cms.seoTitle, cms.seoDescription);
+    if (meta.title) document.title = meta.title;
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector(selector);
+      if (el && content) el.setAttribute('content', content);
+    };
+    setMeta('meta[name="description"]', meta.description);
+    setMeta('meta[property="og:title"]', meta.title);
+    setMeta('meta[property="og:description"]', meta.description);
+    setMeta('meta[name="twitter:title"]', meta.title);
+    setMeta('meta[name="twitter:description"]', meta.description);
+
+    if (typeof window !== 'undefined') {
+      const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+      setMeta('meta[property="og:url"]', canonicalUrl);
+      const canonicalLink = document.querySelector('link[rel="canonical"]');
+      if (canonicalLink) canonicalLink.setAttribute('href', canonicalUrl);
+    }
+  }, [cms.seoDescription, cms.seoTitle, route]);
 
   useEffect(() => {
     void refreshProducts();
@@ -259,8 +309,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ...prev,
       customerName: prev.customerName || p.fullName || '',
       customerEmail: prev.customerEmail || p.email || '',
-      customerPhone: prev.customerPhone || p.phone || '',
-      postalCode: prev.postalCode || p.postalCode || '',
+      customerPhone: prev.customerPhone || extractIndianPhoneDigits(p.phone || ''),
+      postalCode: prev.postalCode || sanitizeIndianPincode(p.postalCode || ''),
       notifyContact: prev.notifyContact || (p.notifyContactName ? `${p.notifyContactName} ${p.notifyContactPhone}`.trim() : ''),
     }));
   }, []);
@@ -295,8 +345,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             ...prev,
             customerName: prev.customerName || syncedProfile.fullName || '',
             customerEmail: prev.customerEmail || syncedProfile.email || '',
-            customerPhone: prev.customerPhone || syncedProfile.phone || '',
-            postalCode: prev.postalCode || syncedProfile.postalCode || '',
+            customerPhone: prev.customerPhone || extractIndianPhoneDigits(syncedProfile.phone || ''),
+            postalCode: prev.postalCode || sanitizeIndianPincode(syncedProfile.postalCode || ''),
           }));
         }
       } else {
@@ -439,18 +489,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return 0;
   }, [appliedPromo, cartSubtotal]);
 
-  const shippingFee = useMemo(() => {
-    if (cart.length === 0) return 0;
-    if (appliedPromo?.type === 'free_shipping' && cartSubtotal >= appliedPromo.minOrderValue) return 0;
-    return cms.standardShippingFee;
-  }, [appliedPromo, cart.length, cartSubtotal, cms.standardShippingFee]);
+  const freeDeliveryThreshold = cms.shippingFreeThreshold > 0 ? cms.shippingFreeThreshold : FREE_DELIVERY_THRESHOLD;
 
-  const taxAmount = useMemo(() => {
-    const taxable = Math.max(0, cartSubtotal - discountAmount);
-    return Math.round((taxable * cms.taxRatePercent) / 100);
-  }, [cartSubtotal, cms.taxRatePercent, discountAmount]);
+  const shippingQuote = useMemo(
+    () =>
+      calculateDynamicShipping({
+        subtotal: cartSubtotal,
+        discountAmount,
+        itemCount: cart.length,
+        freeDeliveryPromo: Boolean(appliedPromo?.type === 'free_shipping' && cartSubtotal >= appliedPromo.minOrderValue),
+        freeThreshold: freeDeliveryThreshold,
+        pincode: checkoutDraft.postalCode,
+        city: checkoutDraft.city,
+        district: checkoutDraft.district,
+        state: checkoutDraft.state,
+      }),
+    [
+      appliedPromo,
+      cart.length,
+      cartSubtotal,
+      checkoutDraft.city,
+      checkoutDraft.district,
+      checkoutDraft.postalCode,
+      checkoutDraft.state,
+      discountAmount,
+      freeDeliveryThreshold,
+    ],
+  );
 
-  const cartTotal = Math.max(0, cartSubtotal - discountAmount + shippingFee + taxAmount);
+  const shippingFee = shippingQuote.fee;
+  const taxAmount = 0;
+  const cartTotal = Math.max(0, cartSubtotal - discountAmount + shippingFee);
 
   // Wishlist
   const wishlistIds = profile?.wishlistIds ?? localWishlist;
@@ -501,6 +570,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     clearPromo,
     discountAmount,
     shippingFee,
+    shippingQuote,
+    freeDeliveryThreshold,
     taxAmount,
     cartTotal,
     searchOpen,

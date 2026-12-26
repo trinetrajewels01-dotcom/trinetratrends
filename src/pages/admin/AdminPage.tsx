@@ -3,6 +3,7 @@ import {
   BarChart3,
   Boxes,
   FileText,
+  Home,
   Lock,
   MessageSquare,
   Package,
@@ -12,6 +13,8 @@ import {
   Users,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { BRAND_LOGO_URL } from '../../utils/routing';
+import { resolveAssetUrl } from '../../components/SmartImage';
 import {
   clearAllStoreDataAdmin,
   fetchAllEnquiriesAdmin,
@@ -60,9 +63,29 @@ type TabKey =
   | 'cms'
   | 'vendors';
 
-export const AdminPage: React.FC = () => {
+const VALID_ADMIN_TABS = new Set<TabKey>([
+  'dashboard',
+  'catalog',
+  'inventory',
+  'orders',
+  'reviews',
+  'crm',
+  'promotions',
+  'cms',
+  'vendors',
+]);
+
+export const AdminPage: React.FC<{ initialTab?: string }> = ({ initialTab }) => {
   const { user, isAdmin, setAuthModalOpen, navigate, cms, refreshCms, refreshProducts, showToast, clearLocalStoreState } = useStore();
-  const [tab, setTab] = useState<TabKey>('dashboard');
+  const resolvedInitialTab: TabKey =
+    initialTab && VALID_ADMIN_TABS.has(initialTab as TabKey) ? (initialTab as TabKey) : 'dashboard';
+  const [tab, setTab] = useState<TabKey>(resolvedInitialTab);
+
+  useEffect(() => {
+    if (initialTab && VALID_ADMIN_TABS.has(initialTab as TabKey)) {
+      setTab(initialTab as TabKey);
+    }
+  }, [initialTab]);
   const [loading, setLoading] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -194,9 +217,26 @@ export const AdminPage: React.FC = () => {
     <div className="min-h-screen bg-[#FAF9F6] flex flex-col lg:flex-row">
       {/* Sidebar */}
       <aside className="w-full lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-[#E5DFD3] p-5">
-        <div className="pb-5 mb-4 border-b border-[#E5DFD3]">
-          <p className="font-display text-2xl text-[#171513]">Trinetra Trends</p>
-          <p className="text-[11px] text-[#645D54] mt-0.5">Studio Admin Console</p>
+        <div className="pb-5 mb-4 border-b border-[#E5DFD3] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src={resolveAssetUrl(BRAND_LOGO_URL)}
+              alt="Trinetra Trends logo"
+              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/70 bg-[#FAF9F6] shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="font-display text-xl leading-tight text-[#171513] truncate">Trinetra Trends</p>
+              <p className="text-[11px] text-[#645D54] mt-0.5">Studio Admin Console</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate({ name: 'home' })}
+            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#171513] text-[#FAF9F6] hover:bg-[#6E1D27] transition-colors shrink-0 cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>Home</span>
+          </button>
         </div>
 
         <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
@@ -204,7 +244,10 @@ export const AdminPage: React.FC = () => {
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                setTab(item.id);
+                navigate({ name: 'admin', tab: item.id });
+              }}
               className={`px-3 py-2.5 text-xs font-medium flex items-center gap-2.5 whitespace-nowrap transition-colors cursor-pointer ${
                 tab === item.id ? 'bg-[#6E1D27] text-white' : 'text-[#645D54] hover:bg-[#F2EFE9] hover:text-[#171513]'
               }`}
@@ -219,9 +262,10 @@ export const AdminPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate({ name: 'home' })}
-            className="text-xs text-[#645D54] hover:text-[#6E1D27] underline cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs text-[#645D54] hover:text-[#6E1D27] font-medium cursor-pointer"
           >
-            Return to Storefront
+            <Home className="w-3.5 h-3.5" />
+            <span>Return to Storefront</span>
           </button>
         </div>
       </aside>
@@ -235,15 +279,24 @@ export const AdminPage: React.FC = () => {
               {navItems.find((n) => n.id === tab)?.label}
             </h1>
           </div>
-          {!confirmClear ? (
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setConfirmClear(true)}
-              className="px-4 py-2 text-xs font-medium border border-[#6E1D27] text-[#6E1D27] hover:bg-[#6E1D27] hover:text-white transition-colors cursor-pointer"
+              onClick={() => navigate({ name: 'home' })}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#171513] text-[#FAF9F6] hover:bg-[#6E1D27] transition-colors cursor-pointer"
             >
-              Clear All Database Records
+              <Home className="w-3.5 h-3.5" />
+              <span>Home Page</span>
             </button>
-          ) : (
+            {!confirmClear ? (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="px-4 py-2 text-xs font-medium border border-[#6E1D27] text-[#6E1D27] hover:bg-[#6E1D27] hover:text-white transition-colors cursor-pointer"
+              >
+                Clear All Database Records
+              </button>
+            ) : (
             <div className="flex flex-wrap items-center gap-2 bg-white border border-[#6E1D27] px-3 py-2 text-xs">
               <span className="text-[#171513] font-medium">Delete all products, orders, reviews &amp; promos?</span>
               <button
@@ -264,6 +317,7 @@ export const AdminPage: React.FC = () => {
               </button>
             </div>
           )}
+          </div>
         </div>
 
         {loading ? (

@@ -212,8 +212,8 @@ export const HomePage: React.FC = () => {
                 <p className="text-xs text-[#645D54] mt-1">Custom dispatch</p>
               </div>
               <div>
-                <p className="font-display text-2xl sm:text-3xl tabular-nums">₹{cms.standardShippingFee}</p>
-                <p className="text-xs text-[#645D54] mt-1">Flat delivery</p>
+                <p className="font-display text-2xl sm:text-3xl tabular-nums">₹999</p>
+                <p className="text-xs text-[#645D54] mt-1">Free delivery above</p>
               </div>
               <div>
                 <p className="font-display text-2xl sm:text-3xl tabular-nums">100%</p>

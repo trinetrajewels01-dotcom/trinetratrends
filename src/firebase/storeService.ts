@@ -492,13 +492,22 @@ export async function fetchCmsSettings(): Promise<CmsSettings> {
       if (!merged.standardShippingFee || merged.standardShippingFee === 99) {
         merged.standardShippingFee = 49;
       }
-      if (!merged.announcementBarText || merged.announcementBarText.includes('Free Shipping on orders over ₹999')) {
-        merged.announcementBarText = 'Flat ₹49 Delivery Across India · UPI Only Checkout · Customised Wedding Thalis';
+      if (
+        !merged.announcementBarText ||
+        merged.announcementBarText.includes('Flat ₹49 Delivery') ||
+        merged.announcementBarText.includes('Free Shipping on orders over ₹999')
+      ) {
+        merged.announcementBarText = 'Free delivery at ₹999';
       }
-      if (!merged.paymentGatewayNote || merged.paymentGatewayNote.includes('Cash on Delivery')) {
+      if (
+        !merged.paymentGatewayNote ||
+        merged.paymentGatewayNote.includes('Cash on Delivery') ||
+        merged.paymentGatewayNote.includes('₹49 flat delivery')
+      ) {
         merged.paymentGatewayNote = INITIAL_CMS_SETTINGS.paymentGatewayNote;
       }
-      merged.shippingFreeThreshold = 0;
+      merged.shippingFreeThreshold = 999;
+      merged.taxRatePercent = 0;
       merged.paymentCodEnabled = false;
       merged.upiPhone = !merged.upiPhone || merged.upiPhone.trim() === '7340475075'
         ? '9274744636'
@@ -522,9 +531,9 @@ export async function saveCmsSettings(settings: CmsSettings): Promise<void> {
         heroSlides: settings.heroSlides,
         seoTitle: settings.seoTitle,
         seoDescription: settings.seoDescription,
-        shippingFreeThreshold: 0,
+        shippingFreeThreshold: Number(settings.shippingFreeThreshold) || 999,
         standardShippingFee: Number(settings.standardShippingFee) || 49,
-        taxRatePercent: Number(settings.taxRatePercent) || 0,
+        taxRatePercent: 0,
         paymentCodEnabled: false,
         paymentGatewayNote: settings.paymentGatewayNote,
         upiId: (settings.upiId || '9274744636@ptyes').trim().slice(0, 120),
